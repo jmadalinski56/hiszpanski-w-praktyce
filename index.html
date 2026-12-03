@@ -130,7 +130,16 @@ details summary { cursor: pointer; min-height: 56px; padding: 12px 0; font-weigh
     <div class="row hbtns"><button id="voiceBtn" type="button" aria-expanded="false" aria-controls="voicePanel">🔊 Głos</button><button id="theme" type="button">🌙 Ciemny</button></div>
   </header>
   <div id="voicePanel" class="card" hidden><h2>🔊 Głos lektora</h2>
-    <p>Kliknij głos, żeby go wybrać i posłuchać. Najładniej brzmi <b>„Google (internet)”</b> z Hiszpanii.</p>
+    <p id="voiceIntro">Kliknij głos, żeby go wybrać i posłuchać. Najładniej brzmi <b>„Google (internet)”</b> z Hiszpanii.</p>
+    <div id="iosVoice" class="card" hidden><b>📱 Na iPhonie i iPadzie kurs czyta głosami Apple.</b> Głosów Google tu nie ma, w żadnej przeglądarce. To zasada Apple, nie błąd kursu.
+      <p><b>Jak dostać ładniejszy głos:</b></p>
+      <ol><li>Otwórz <b>Ustawienia</b> (szara ikonka z zębatką).</li>
+        <li>Wejdź w <b>Dostępność → Treść mówiona → Głosy</b>.</li>
+        <li>Wybierz <b>Hiszpański</b>, potem <b>Mónica</b> (Hiszpania).</li>
+        <li>Pobierz wersję <b>„Rozszerzony”</b> albo <b>„Premium”</b> (ikonka pobierania obok nazwy; nazwa może się nieco różnić).</li>
+        <li>Zamknij przeglądarkę całkiem (przesuń palcem od dołu ekranu w górę, zatrzymaj się, potem przesuń okienko przeglądarki w górę). Otwórz kurs ponownie i tutaj dotknij głosu oznaczonego <b>✨</b>.</li></ol>
+      <p>Jeśli nowego głosu nie widać na liście, iPhone nie pozwala go tu użyć. Kurs czyta wtedy zwykłym głosem i wszystko działa.</p>
+      <p><b>Nic nie słychać?</b> Sprawdź przełącznik wyciszenia z boku telefonu i głośność.</p></div>
     <div class="row" id="voices"></div><p id="voiceInfo" role="status"></p>
     <p class="muted">W Ameryce Łacińskiej <b lang="es">z</b> oraz <b lang="es">c</b> przed <b lang="es">e, i</b> brzmią jak „s”. Zdania w kursie są w hiszpańskim z Hiszpanii.</p>
     <button type="button" id="voiceClose">Zamknij</button></div>
@@ -2155,7 +2164,13 @@ function diff(c, u) {
 let utter = null, voicePref = load("es_voice2", "");
 // Chrome na Macu: głos „Mónica” jest na liście, ale naprawdę mówi wtedy polska Zosia
 // (zmierzone 2026-12-01: 7,11 s = Zosia, prawdziwa Mónica 4,97 s). Dlatego go tam nie używamy.
-const CHROME_MAC = /Macintosh/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent);
+// iPhone i iPad (iPad często udaje Maca, ale ma ekran dotykowy)
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const CHROME_MAC = /Macintosh/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent) && !IOS;
+// ładniejsze, pobrane wersje głosów Apple („Rozszerzony”, „Premium”)
+const BETTER = /premium|enhanced|rozszerz|mejorad/i;
+// iPhone często ma tę samą nazwę („Mónica”), a „enhanced/premium” tylko w identyfikatorze głosu
+const isBetter = (v) => BETTER.test(v.name + " " + (v.voiceURI || ""));
 const isMonica = (v) => /^M.{1,2}nica/i.test(v.name);
 // Hiszpania oraz wybrane głosy z Ameryki. Głosy „robotyczne” (Eddy, Flo…) tylko z Hiszpanii.
 const ROBOT = /^(Eddy|Flo|Reed|Sandy|Shelley|Grandma|Grandpa|Rocko)/;
@@ -2163,11 +2178,11 @@ const KEEP = /^(Eddy|Shelley)/;   // wybrane głosy zapasowe
 const isSpain = (v) => /^es[-_]ES$/i.test(v.lang);
 function esVoices() {
   if (!window.speechSynthesis) return [];
-  const rank = (v) => (isSpain(v) ? 0 : 20) + (/^Google/.test(v.name) ? 0 : isMonica(v) ? 1 : !ROBOT.test(v.name) ? 2 : /^(Gran|Rocko)/.test(v.name) ? 5 : 4);
+  const rank = (v) => (isSpain(v) ? 0 : 20) + (/^Google/.test(v.name) ? 0 : isBetter(v) ? 0.5 : isMonica(v) ? 1 : !ROBOT.test(v.name) ? 2 : /^(Gran|Rocko)/.test(v.name) ? 5 : 4);
   return speechSynthesis.getVoices().filter((v) => /^es([-_]|$)/i.test(v.lang) && (!ROBOT.test(v.name) || (isSpain(v) && KEEP.test(v.name))) && !(CHROME_MAC && isMonica(v)))
     .sort((x, y) => rank(x) - rank(y));
 }
-function esVoice() { const v = esVoices(), pick = v.find((x) => x.name === voicePref) || v.find(isSpain) || v[0] || null;
+function esVoice() { const v = esVoices(), pick = v.find((x) => (x.voiceURI || x.name) === voicePref) || v.find((x) => x.name === voicePref) || v.find(isSpain) || v[0] || null;
   return section === "pron" && pick && !isSpain(pick) ? (v.find(isSpain) || pick) : pick; }
 function say(text, rate, infoId, retry, backup) {
   const st = $(infoId || "sayInfo"), tell = (m) => { if (st && st.isConnected) st.textContent = m; };
@@ -2199,20 +2214,21 @@ function say(text, rate, infoId, retry, backup) {
 }
 const COUNTRY = { ES: "Hiszpania", MX: "Meksyk", PE: "Peru", US: "Ameryka (hiszpański z USA)", AR: "Argentyna", CO: "Kolumbia", CL: "Chile", "419": "Ameryka Łacińska" };
 const region = (v) => { const c = (v.lang.split(/[-_]/)[1] || "").toUpperCase(); return COUNTRY[c] || c || "inny"; };
-const voiceLabel = (v) => (/^Google/.test(v.name) ? "Google" : v.name.replace(/\s*\(.*/, "")) + (v.localService ? "" : " (internet)");
+const voiceLabel = (v) => (/^Google/.test(v.name) ? "Google" : v.name.replace(/\s*\(.*/, "")) + (isBetter(v) ? " ✨" : "") + (v.localService ? "" : " (internet)");
 function renderVoices() {
   const vb = $("voiceBtn"), cv = esVoice(); if (vb) vb.textContent = "🔊 Głos: " + (cv ? voiceLabel(cv).replace(" (internet)", "") : "brak");
   const box = $("voices"); if (!box) return;
   const list = esVoices(), cur = esVoice();
   box.innerHTML = list.length ? list.map((v, i) => (!i || region(v) !== region(list[i - 1]) ? `<div class="vgroup">${region(v)}</div>` : "") + `<button type="button" data-v="${i}" class="${v === cur ? "active" : ""}" aria-pressed="${v === cur}">${v === cur ? "✓ " : "🔊 "}<span lang="es">${esc(voiceLabel(v))}</span></button>`).join("") : "<p>Nie znaleziono jeszcze hiszpańskiego głosu.</p>";
-  box.querySelectorAll("[data-v]").forEach((b) => b.onclick = () => { voicePref = list[b.dataset.v].name; save("es_voice2", voicePref); renderVoices(); say("Hoy es lunes. La mujer joven bebe zumo en la plaza.", 0.95, "voiceInfo"); });
+  box.querySelectorAll("[data-v]").forEach((b) => b.onclick = () => { voicePref = list[b.dataset.v].voiceURI || list[b.dataset.v].name; save("es_voice2", voicePref); renderVoices(); say("Hoy es lunes. La mujer joven bebe zumo en la plaza.", 0.95, "voiceInfo"); });
 }
 if (window.speechSynthesis) { speechSynthesis.getVoices(); if (speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", renderVoices); }
 
 /* ---------- STRAŻNIK GŁOSÓW (2026-12-03) ----------
    Chrome po uśpieniu komputera albo po długim czasie potrafi „zgubić” głosy Google w otwartej karcie.
    Kurs sprawdza to przy starcie i po każdym powrocie do karty, a gdy głosów brak, pokazuje przycisk odświeżenia. */
-const GOOGLE_EXPECTED = /Chrome\//.test(navigator.userAgent) && !/Edg\/|OPR\/|Mobile/.test(navigator.userAgent) && !navigator.brave;
+const GOOGLE_EXPECTED = /Chrome\//.test(navigator.userAgent) && !/Edg\/|OPR\/|Mobile/.test(navigator.userAgent) && !navigator.brave && !IOS;
+if (IOS) { $("iosVoice").hidden = false; $("voiceIntro").textContent = "Kliknij głos, żeby go wybrać i posłuchać. Najładniej brzmi głos z Hiszpanii."; }
 const LOCAL_MAC = location.hostname === "localhost" && /Macintosh/.test(navigator.userAgent);
 const dayNow = () => new Date().toDateString();
 let voiceTimer = null;
