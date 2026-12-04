@@ -2390,14 +2390,17 @@ function motivationCard() {
   const head = d.met ? `🎉 Cel na dziś wykonany!` : `🎯 Dziś: ${min} z ${M.goal} min`;
   const hint = d.met ? "Świetnie! Możesz się uczyć dalej albo wrócić jutro." :
     st.n ? `Zostało ${Math.max(1, M.goal - min)} min. Ucz się dziś, a seria 🔥 ${st.n} ${plural(st.n, "dnia", "dni", "dni")} będzie rosła.` : `Zostało ${Math.max(1, M.goal - min)} min do celu.`;
-  return `<div class="card daily"><h2>${head}</h2><div class="bar goalbar"><div style="width:${pct}%"></div></div><p>${hint}</p>
+  // szczegóły zwinięte pod „📊 Śledź postępy” (prośba Józefa: zajmowały za dużo miejsca); stan otwarcia zapamiętany
+  return `<div class="card daily"><h2>${head}</h2><div class="bar goalbar"><div style="width:${pct}%"></div></div>
+    <details id="progDet"${load("es_prog_open", false) ? " open" : ""}><summary>📊 Śledź postępy · 🔥 ${st.n} · ⭐ ${M.xp}</summary><p>${hint}</p>
     <div class="stats"><div>🔥 <b>${st.n}</b> ${plural(st.n, "dzień", "dni", "dni")} z rzędu</div><div>⭐ <b>${M.xp}</b> ${plural(M.xp, "punkt", "punkty", "punktów")} · poziom <b>${lvl}</b></div><div>🏅 <b>${got}</b> z ${BADGES.length} odznak</div></div>
     <div class="week">${week}</div>
     <p>❄️ Dzień wolny w tym tygodniu: <b>${st.freeLeft ? "dostępny" : "wykorzystany"}</b>. Jeden opuszczony dzień w tygodniu nie przerywa serii.</p>
     <p>Do poziomu ${lvl + 1} brakuje <b>${toNext}</b> ${plural(toNext, "punkt", "punkty", "punktów")}. Punkty: dobra odpowiedź ${PTS.ok}, z uwagą o kresce ${PTS.note}, za próbę ${PTS.bad}, cel dnia ${PTS.goal} i premia za serię.</p>
     <details><summary>🏅 Odznaki (${got} z ${BADGES.length})</summary><div class="badges">${BADGES.map(([id, ic, name, desc]) => `<div class="badge${M.badges[id] ? "" : " off"}"><b>${M.badges[id] ? ic : "🔒"} ${name}</b>${desc ? `<span>${desc}</span>` : ""}</div>`).join("")}</div></details>
-    <details><summary>🎯 Zmień cel dzienny (teraz: ${M.goal} min)</summary>${goalButtons()}</details>${statsHtml()}</div>`;
+    <details><summary>🎯 Zmień cel dzienny (teraz: ${M.goal} min)</summary>${goalButtons()}</details>${statsHtml()}</details></div>`;
 }
+document.addEventListener("toggle", (e) => { if (e.target.id === "progDet") save("es_prog_open", e.target.open); }, true);
 
 /* ---------- SŁÓWKA: fiszki, pisownia, dyktando, własne słówka ---------- */
 let vprog = objMap(load("es_vocab_v1", {}));
@@ -2517,10 +2520,10 @@ function vdrill() {
   if (V.act === "cards") {
     $("reveal").onclick = () => {
       if (Date.now() - t0 < 400) return;   // szybkie podwójne stuknięcie nie odkrywa od razu następnego słówka
-      $("area").innerHTML = `<div class="ans">${V.dir === "pl2es" ? es(w.es) : esc(w.pl)}</div>${exampleHtml(w)}
+      $("area").innerHTML = `<div class="ans">${V.dir === "pl2es" ? es(w.es) + ` <button type="button" class="mini" id="wSay" aria-label="Posłuchaj słowa jeszcze raz">🔊</button>` : esc(w.pl)}</div>${exampleHtml(w)}
         <p>Wiedziałeś?</p><div class="row yn"><button type="button" class="primary" id="yes">✓ Wiem</button><button type="button" class="primary" id="no">✗ Nie wiem</button></div>`;
       if (V.dir === "pl2es") say(w.es, 0.9);
-      bindExample(); $("yes").onclick = () => vanswer(w, { v: "ok" }); $("no").onclick = () => vanswer(w, { v: "bad" }); showNext("yes");
+      bindExample(); if ($("wSay")) $("wSay").onclick = () => say(w.es, 0.8); $("yes").onclick = () => vanswer(w, { v: "ok" }); $("no").onclick = () => vanswer(w, { v: "bad" }); showNext("yes");
     };
     $("reveal").focus({ preventScroll: true });
     if (hadFlash) main.querySelector(".flash").scrollIntoView({ behavior: "smooth", block: "nearest" });
