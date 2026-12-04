@@ -29,6 +29,7 @@ body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5;
   font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; overflow-wrap: break-word; }
 #app { max-width: 900px; margin: 0 auto; padding: 16px 16px 60px; }
 [hidden] { display: none !important; }
+html { scroll-padding: 12px; }
 h1 { font-size: 1.9rem; line-height: 1.2; margin: 0; }
 h2 { font-size: 1.5rem; line-height: 1.25; margin: 12px 0; }
 h3 { font-size: 1.25rem; line-height: 1.3; margin: 0 0 8px; }
@@ -81,7 +82,7 @@ input { width: 100%; min-height: 64px; padding: 10px 16px; font-size: 1.2rem; bo
 .fb.bad { background: var(--bad-bg); color: var(--bad); border: 2px solid var(--bad); }
 .fb.note { background: var(--note-bg); color: var(--note); border: 2px solid var(--note); }
 .fb b.head { font-size: 1.25rem; }
-.fb .ans { font-size: 1.3rem; font-weight: 700; }
+.fb .ans, #area .ans { font-size: 1.3rem; font-weight: 700; }
 .fb button { color: var(--text); }
 .fb button.primary { color: var(--on-accent); }
 mark { background: none; color: inherit; text-decoration: underline; text-decoration-thickness: 4px; font-weight: 800; }
@@ -126,6 +127,31 @@ td { padding: 6px 10px; border-bottom: 1px solid var(--border); }
 details summary { cursor: pointer; min-height: 56px; padding: 12px 0; font-weight: 600; }
 @media (max-width: 480px) {
   .card { padding: 14px; } h1 { font-size: 1.5rem; } .prompt { font-size: 1.25rem; } h2 { font-size: 1.3rem; }
+}
+.yn { gap: 14px; } .yn button { flex: 1 1 40%; padding: 8px 10px; }
+.flash { border-radius: 12px; padding: 6px 12px; margin: 8px 0 0; font-weight: 600; }
+.flash.good { background: var(--good-bg); color: var(--good); } .flash.bad { background: var(--bad-bg); color: var(--bad); }
+.flash .party { margin: 6px 0 0; padding: 6px 10px; font-size: 1rem; }
+/* telefon: mniej pustego miejsca, żeby więcej mieściło się na ekranie (litery bez zmian) */
+@media (max-width: 600px) {
+  #app { padding: 8px 12px 40px; }
+  header { margin-bottom: 8px; gap: 8px; } header .muted { display: none; }
+  h1 { font-size: 1.35rem; } h2 { font-size: 1.25rem; margin: 8px 0; }
+  .card { padding: 12px; margin: 8px 0; border-radius: 14px; }
+  .row { gap: 8px; margin: 6px 0 10px; }
+  p { margin: 6px 0; }
+  button { min-height: 52px; padding: 8px 14px; }
+  button.primary, .nav button, .choices button, input { min-height: 56px; }
+  .card button.primary { margin-top: 6px; }
+  .prompt { margin: 4px 0 10px; }
+  .fb { padding: 12px; margin-top: 10px; }
+  .keys { gap: 5px; margin: 8px 0; } .keys button { min-width: 44px; min-height: 48px; padding: 4px; }
+  header h1 { font-size: 1.2rem; flex-basis: 100%; }
+  .hbtns { margin: 0; gap: 8px; } .hbtns button { min-height: 48px; padding: 4px 12px; font-size: .9rem; }
+  .pattern { padding: 8px 12px; margin: 8px 0; }
+  .example { margin-top: 6px; }
+  .big { font-size: 2.4rem; }
+  .nav button { flex: 1 1 40%; min-height: 56px; padding: 6px 8px; font-size: 1.05rem; }
 }
 </style>
 </head>
@@ -2320,6 +2346,8 @@ function newBadges() {
   BADGES.forEach(([id, ic, name, , test]) => { if (!M.badges[id] && test(s)) { M.badges[id] = dayKey(new Date()); out.push(ic + " " + name); } });
   return out;
 }
+// przycisk „Dalej” ma być widoczny bez przewijania (iPhone nie przewija sam przy focus)
+function showNext(id) { const b = $(id || "next"); if (!b) return; b.focus({ preventScroll: true }); b.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
 function tick() { const now = Date.now(); if (lastAct) todayRec().s += Math.min(Math.max(now - lastAct, 0), 120000) / 1000; lastAct = now; }
 // Wywoływane po każdej odpowiedzi; zwraca HTML z punktami i ewentualnym świętowaniem.
 function reward(v) {
@@ -2464,7 +2492,8 @@ function vdrill() {
   const V = vs, w = V.q[V.i];
   const head = `<div class="row"><button type="button" id="back">← Wróć</button><button type="button" id="end">Zakończ</button></div>
     <h2>${esc(V.set.title)} · ${VACT[V.act][0]}</h2><p>Słówko <b>${V.i + 1}</b> z ${V.q.length} · dobrze: <b id="score">${V.c}</b></p>
-    <div class="bar"><div style="width:${V.i / V.q.length * 100}%"></div></div>`;
+    <div class="bar"><div style="width:${V.i / V.q.length * 100}%"></div></div>${V.flash || ""}`;
+  const hadFlash = !!V.flash, t0 = Date.now(); V.flash = "";
   let body;
   if (V.act === "cards") {
     const front = V.dir === "pl2es" ? `<div class="prompt">${esc(w.pl)}</div>` : `<div class="prompt">${es(w.es)}</div>`;
@@ -2487,12 +2516,14 @@ function vdrill() {
   if (V.act === "dict") say(w.es, 0.9);
   if (V.act === "cards") {
     $("reveal").onclick = () => {
+      if (Date.now() - t0 < 400) return;   // szybkie podwójne stuknięcie nie odkrywa od razu następnego słówka
       $("area").innerHTML = `<div class="ans">${V.dir === "pl2es" ? es(w.es) : esc(w.pl)}</div>${exampleHtml(w)}
-        <p>Wiedziałeś?</p><div class="row"><button type="button" class="primary" id="yes">✓ Wiedziałem</button><button type="button" class="primary" id="no">✗ Nie wiedziałem</button></div>`;
+        <p>Wiedziałeś?</p><div class="row yn"><button type="button" class="primary" id="yes">✓ Wiem</button><button type="button" class="primary" id="no">✗ Nie wiem</button></div>`;
       if (V.dir === "pl2es") say(w.es, 0.9);
-      bindExample(); $("yes").onclick = () => vanswer(w, { v: "ok" }); $("no").onclick = () => vanswer(w, { v: "bad" }); $("yes").focus();
+      bindExample(); $("yes").onclick = () => vanswer(w, { v: "ok" }); $("no").onclick = () => vanswer(w, { v: "bad" }); showNext("yes");
     };
-    $("reveal").focus();
+    $("reveal").focus({ preventScroll: true });
+    if (hadFlash) main.querySelector(".flash").scrollIntoView({ behavior: "smooth", block: "nearest" });
   } else if (V.act === "speak") {
     $("micGo").onclick = () => { const box = $("mbx"); listen(box, (alts) => {
       const k = alts.findIndex((a) => vjudge(w, a).v !== "bad");
@@ -2501,7 +2532,7 @@ function vdrill() {
       $("area").querySelectorAll("button").forEach((x) => x.disabled = true);
       $("fb").className = "fb note"; $("fb").innerHTML = `<b class="head">Poprawnie:</b><div class="ans">${es(w.es)}</div><p>Pominięte, bez punktów.</p>${exampleHtml(w)}<button type="button" class="primary" id="next">${last ? "Zobacz wynik →" : "Dalej →"}</button>`;
       bindExample(); say(w.es, 0.9);
-      $("next").onclick = () => { if (last) return vfinish(); tick(); V.i++; vdrill(); }; $("next").focus(); };
+      $("next").onclick = () => { if (last) return vfinish(); tick(); V.i++; vdrill(); }; showNext(); };
   } else {
     const inp = $("in");
     main.querySelectorAll("[data-c]").forEach((b) => b.onclick = () => { inp.setRangeText(b.dataset.c, inp.selectionStart, inp.selectionEnd, "end"); inp.focus(); });
@@ -2515,12 +2546,12 @@ function exampleHtml(w) {
 function bindExample() { const b = $("exSay"); if (b) b.onclick = () => say(b.closest("p").querySelector("[lang=es]").textContent, 0.9); }
 function vanswer(w, J, raw) {
   if (checked) return; checked = true;
-  const V = vs, ok = J.v !== "bad", p = vprog[w.id] || { s: 0, n: 0 };
+  const V = vs, ok = J.v !== "bad", p = vprog[w.id] || { s: 0, n: 0 }; V.again = false;
   p.n++; p.s = ok && J.v === "ok" ? p.s + 1 : ok ? Math.max(p.s, 1) : 0; vprog[w.id] = p; save("es_vocab_v1", vprog);
   srsMark("v:" + w.id, J.v);
   V.n++; if (ok) V.c++; else { if (!V.miss.includes(w)) V.miss.push(w);
     // błędne słówko wraca jeszcze raz w tej samej sesji
-    if (!V.back.has(w.id)) { V.back.add(w.id); V.q.splice(Math.min(V.i + 4, V.q.length), 0, w); } }
+    if (!V.back.has(w.id)) { V.back.add(w.id); V.again = true; V.q.splice(Math.min(V.i + 4, V.q.length), 0, w); } }
   $("score").textContent = V.c;
   let h = "";
   if (V.act !== "cards") {
@@ -2531,11 +2562,16 @@ function vanswer(w, J, raw) {
     h += `<p>Po polsku: <b>${esc(w.pl)}</b></p>` + exampleHtml(w);
   }
   const last = V.i + 1 >= V.q.length, fb = $("fb");
+  if (V.act === "cards") {
+    // fiszki: bez przycisku „Dalej” – od razu następne słówko, krótka informacja na górze
+    V.flash = `<div class="flash ${ok ? "good" : "bad"}" role="status">${ok ? "✓ Wiedziałeś" : V.again ? "✗ To słówko wróci za chwilę" : "✗ Powtórzysz je w następnej powtórce"} · ${reward(J.v).replace(/<p class="xp">(.*?)<\/p>/, "$1")}</div>`;
+    if (last) return vfinish(); tick(); V.i++; return vdrill();
+  }
   fb.className = "fb " + (J.v === "note" ? "note" : ok ? "good" : "bad");
   fb.innerHTML = h + reward(J.v) + `<button type="button" class="primary" id="next">${last ? "Zobacz wynik →" : "Dalej →"}</button>`;
-  if (V.act === "cards") $("area").querySelectorAll("#yes,#no").forEach((x) => x.disabled = true); else { bindExample(); if (ok) say(w.es, 0.9); }
+  bindExample(); if (ok) say(w.es, 0.9);
   $("next").onclick = () => { if (last) return vfinish(); tick(); V.i++; vdrill(); };
-  $("next").focus();
+  showNext();
 }
 function vfinish() {
   stopVoice(); const V = vs; if (!V || !V.n) return showHome();
@@ -2665,7 +2701,7 @@ function pronRound() {
       `<div class="row"><button type="button" id="a1">🔊 ${es(p[0])}</button><button type="button" id="a2">🔊 ${es(p[2])}</button></div><button type="button" class="primary" id="next">${last ? "Zobacz wynik →" : "Dalej →"}</button>`;
     $("a1").onclick = () => say(p[0], 0.75); $("a2").onclick = () => say(p[2], 0.75);
     $("next").onclick = () => { if (last) return pronFinish(); tick(); P.i++; pronRound(); };
-    $("next").focus();
+    showNext();
   });
 }
 function pronFinish() {
@@ -2816,7 +2852,7 @@ function cdrill() {
       `<details><summary>📋 Cała odmiana: ${es(x.v.inf)}</summary><table>${x.v[x.t].map((f, i) => `<tr${i === x.p ? ' class="hl"' : ""}><td>${esc(PERS[i])}</td><td><b>${es(f)}</b></td></tr>`).join("")}</table></details>` +
       reward(J.v) + `<div class="row"><button type="button" id="s1">🔊 Posłuchaj</button></div><button type="button" class="primary" id="next">${last ? "Zobacz wynik →" : "Dalej →"}</button>`;
     $("s1").onclick = () => say(form, 0.85);
-    $("next").onclick = () => { if (last) return cfinish(); tick(); C.i++; cdrill(); }; $("next").focus(); };
+    $("next").onclick = () => { if (last) return cfinish(); tick(); C.i++; cdrill(); }; showNext(); };
   inp.focus();
 }
 function cfinish() {
@@ -2952,7 +2988,7 @@ function drill() {
       $("fb").className = "fb note"; $("fb").innerHTML = `<b class="head">Poprawnie:</b><div class="ans">${es(model)}</div><p>Pominięte, bez punktów.</p><div class="row"><button type="button" id="s1">🔊 Normalnie</button><button type="button" id="s2">🐢 Wolno</button></div><p id="sayInfo"></p><button type="button" class="primary" id="next">${last ? "Zobacz wynik →" : "Dalej →"}</button>`;
       $("s1").onclick = () => say(model, 0.95); $("s2").onclick = () => say(model, 0.65);
       $("next").onclick = () => { if (last) return finish(); tick(); S.i++; if (S.endless && S.i >= S.q.length) S.q = S.q.concat(round(S.s.items, S.q[S.i - 1])); drill(); };
-      $("next").focus(); };
+      showNext(); };
   } else if (S.mode === "type" || S.mode === "dict") {
     area.innerHTML = `<form id="form"><input id="in" lang="es" translate="no" class="notranslate" aria-label="Twoja odpowiedź po hiszpańsku" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
       <div class="keys">${[..."áéíóúüñ¿¡"].map((c) => `<button type="button" lang="es" data-c="${c}">${c}</button>`).join("")}</div>
@@ -3004,7 +3040,7 @@ function answer(raw) {
     tick(); S.i++; if (S.endless && S.i >= S.q.length) S.q = S.q.concat(round(S.s.items, S.q[S.i - 1]));
     drill();
   };
-  $("next").focus();
+  showNext();
 }
 function finish() {
   stopVoice();
