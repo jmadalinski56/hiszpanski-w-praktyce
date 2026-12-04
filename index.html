@@ -137,16 +137,11 @@ details summary { cursor: pointer; min-height: 56px; padding: 12px 0; font-weigh
   </header>
   <div id="voicePanel" class="card" hidden><h2>🔊 Głos lektora</h2>
     <p id="voiceIntro">Kliknij głos, żeby go wybrać i posłuchać. Najładniej brzmi <b>„Google (internet)”</b> z Hiszpanii.</p>
-    <div id="iosVoice" class="card" hidden><b>📱 Na iPhonie i iPadzie kurs czyta głosami Apple.</b> Głosów Google tu nie ma, w żadnej przeglądarce. To zasada Apple, nie błąd kursu.
-      <p><b>Jak dostać ładniejszy głos:</b></p>
-      <ol><li>Otwórz <b>Ustawienia</b> (szara ikonka z zębatką).</li>
-        <li>Wejdź w <b>Dostępność → Treść mówiona → Głosy</b>.</li>
-        <li>Wybierz <b>Hiszpański</b>, potem <b>Mónica</b> (Hiszpania).</li>
-        <li>Pobierz wersję <b>„Rozszerzony”</b> albo <b>„Premium”</b> (ikonka pobierania obok nazwy; nazwa może się nieco różnić).</li>
-        <li>Zamknij przeglądarkę całkiem (przesuń palcem od dołu ekranu w górę, zatrzymaj się, potem przesuń okienko przeglądarki w górę). Otwórz kurs ponownie i tutaj dotknij głosu oznaczonego <b>✨</b>.</li></ol>
-      <p>Jeśli nowego głosu nie widać na liście, iPhone nie pozwala go tu użyć. Kurs czyta wtedy zwykłym głosem i wszystko działa.</p>
-      <p><b>Nic nie słychać?</b> Sprawdź przełącznik wyciszenia z boku telefonu i głośność.</p></div>
     <div class="row" id="voices"></div><p id="voiceInfo" role="status"></p>
+    <details id="iosVoice" hidden><summary>📱 Pomoc: głos na iPhonie</summary>
+      <p><b>Nic nie słychać?</b> Sprawdź przełącznik wyciszenia z boku telefonu i głośność.</p>
+      <p>Na iPhonie i iPadzie kurs czyta głosami Apple. Głosów Google tu nie ma – to zasada Apple, nie błąd kursu.</p>
+      <p><b>Ładniejszy głos (nie zawsze działa):</b> Ustawienia → Dostępność → Treść mówiona → Głosy → Hiszpański → Mónica → pobierz wersję „Rozszerzony”. Na części iPhone'ów kurs i tak go nie widzi – wtedy czyta zwykłym głosem.</p></details>
     <p class="muted">W Ameryce Łacińskiej <b lang="es">z</b> oraz <b lang="es">c</b> przed <b lang="es">e, i</b> brzmią jak „s”. Zdania w kursie są w hiszpańskim z Hiszpanii.</p>
     <button type="button" id="voiceClose">Zamknij</button></div>
   <div id="warn" role="alert" hidden><b>⚠️ Wyłącz tłumaczenie tej strony.</b><br>
