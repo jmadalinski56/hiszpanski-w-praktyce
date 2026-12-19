@@ -2222,6 +2222,7 @@ function say(text, rate, infoId, retry, backup) {
     else tell("Nie znaleziono hiszpańskiego głosu. Reszta kursu działa normalnie.");
     return;
   }
+  stopListen();   // lektor nie może mówić do włączonego mikrofonu
   say.wait = null; tell(backup ? "Głos internetowy nie odpowiada. Czyta głos zapasowy: " + voiceLabel(backup) + "." : "");
   speechSynthesis.cancel();
   const u = utter = new SpeechSynthesisUtterance(text);
@@ -2736,7 +2737,15 @@ function checkPron() {
 /* ---------- MIKROFON (dodatek): pokazuje tylko, jakie słowa usłyszała przeglądarka ---------- */
 const SRC = window.SpeechRecognition || window.webkitSpeechRecognition;
 let micOK = load("es_mic_info", false) === true, rec = null;
-function stopListen() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} } }
+let micToken = 0, micBox = null;   // numer bieżącego kliknięcia 🎤 i pole, w którym pokazujemy stan
+let micClosing = null;             // obietnica: poprzednie słuchanie jeszcze się zamyka
+let micClick = 0;                  // kiedy ostatnio włączono 🎤
+let micWorked = false;             // mikrofon już raz ruszył, więc zgoda jest
+function stopListen() {
+  micToken++;
+  if (micBox) { micBox.textContent = ""; micBox = null; }
+  if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} }
+}
 function listen(box, onText) {
   if (!SRC) { box.textContent = "Ta przeglądarka nie rozpoznaje mowy. Użyj Chrome albo Safari. Reszta kursu działa bez mikrofonu."; return; }
   if (!micOK) {
@@ -2746,18 +2755,57 @@ function listen(box, onText) {
     box.querySelector('[data-micok="0"]').onclick = () => { box.textContent = ""; };
     return;
   }
+  const again = micBox === box;
+  if (again && Date.now() - micClick < 600) return;   // podwójne kliknięcie nie wyłącza mikrofonu
   stopVoice(); stopListen();
+  if (again) { box.textContent = "Przerwane. Kliknij 🎤, żeby spróbować jeszcze raz."; return; }   // drugie kliknięcie = stop
+  const token = micToken;
+  micClick = Date.now();
+  micBox = box; box.textContent = "Chwileczkę… włączam mikrofon." + (micWorked ? "" : " Jeśli przeglądarka zapyta o zgodę, kliknij „Zezwól”.");
+  // Chrome potrzebuje chwili na zamknięcie poprzedniego słuchania. Nowe, włączone za szybko, bywa „głuche”.
+  const go = (attempt) => {
+    if (token !== micToken || !box.isConnected) return;
+    if (!micClosing) return listenOnce(box, onText, token, attempt, go);
+    Promise.race([micClosing, new Promise((ok) => setTimeout(ok, 1500))]).then(() => { micClosing = null; go(attempt); });
+  };
+  go(1);
+}
+function listenOnce(box, onText, token, attempt, go) {
   const r = rec = new SRC(); r.lang = "es-ES"; r.interimResults = false; r.maxAlternatives = 3;
-  let done = false;
-  box.textContent = "🎤 Słucham… powiedz teraz po hiszpańsku.";
-  r.onresult = (e) => { done = true; onText([...e.results[0]].map((a) => a.transcript)); };
-  r.onerror = (e) => { done = true; box.textContent =
-    e.error === "not-allowed" || e.error === "service-not-allowed" ? (location.protocol === "file:" ? "Kurs jest otwarty z pliku na dysku, a wtedy Chrome nie zapamiętuje zgody na mikrofon. Zamknij tę kartę i otwórz kurs ikonką „Uruchom kurs” w folderze kursu." : "Brak zgody na mikrofon. Kliknij ikonę obok adresu strony i zezwól na mikrofon, potem kliknij 🎤 jeszcze raz.") :
-    e.error === "no-speech" ? "Nic nie usłyszałem. Kliknij 🎤 i powiedz wyraźnie, bliżej komputera." :
-    e.error === "network" ? "Rozpoznawanie mowy potrzebuje internetu." :
-    e.error === "aborted" ? "" : "Mikrofon nie zadziałał (" + e.error + "). Spróbuj jeszcze raz."; };
-  r.onend = () => { if (rec === r) rec = null; if (!done) box.textContent = "Nic nie usłyszałem. Kliknij 🎤 i spróbuj jeszcze raz."; };
-  try { r.start(); } catch (e) { box.textContent = "Nie udało się włączyć mikrofonu. Spróbuj jeszcze raz."; }
+  let timer = null, sound = false, closed;
+  const closing = micClosing = new Promise((ok) => { closed = ok; });
+  const live = () => rec === r && token === micToken;
+  const listening = () => { box.textContent = "🔴 Słucham… powiedz teraz po hiszpańsku."; };
+  const finish = (text) => { clearTimeout(timer); rec = null; micBox = null; box.textContent = text; };
+  const giveUp = (text) => { finish(text); try { r.abort(); } catch (e) {} };
+  // Zwykłą ciszę Chrome zgłasza sam (no-speech). Dopiero gdy milczy 12 s, mikrofon jest „głuchy”: raz włączamy go po cichu od nowa, za drugim razem wyjaśniamy
+  const deaf = () => {
+    if (!live() || sound) return;
+    if (attempt > 1) return giveUp("Nic nie usłyszałem. Kliknij 🎤 i powiedz wyraźnie. Jeśli to się powtarza, sprawdź, czy Chrome używa właściwego mikrofonu (ikona obok adresu strony).");
+    clearTimeout(timer); rec = null; box.textContent = "Chwileczkę… włączam mikrofon jeszcze raz.";
+    try { r.abort(); } catch (e) {}
+    go(2);
+  };
+  const heard = () => { if (!live()) return; sound = true; clearTimeout(timer); };
+  r.onaudiostart = () => { micWorked = true; if (!live()) return; listening();
+    clearTimeout(timer); if (GOOGLE_EXPECTED) timer = setTimeout(deaf, 12000); };
+  r.onsoundstart = r.onspeechstart = heard;
+  r.onspeechend = () => { if (!live()) return; heard(); box.textContent = "Sprawdzam, co usłyszałem…";
+    timer = setTimeout(() => { if (live()) giveUp("Nie dostałem odpowiedzi. Rozpoznawanie mowy potrzebuje internetu. Kliknij 🎤 i spróbuj jeszcze raz."); }, 8000); };
+  r.onresult = (e) => { if (!live()) return; finish(""); try { r.stop(); } catch (x) {} onText([...e.results[0]].map((a) => a.transcript)); };
+  r.onerror = (e) => { if (!live()) return;
+    if (e.error === "aborted" && attempt === 1) return deaf();
+    finish(e.error === "not-allowed" || e.error === "service-not-allowed" ? (location.protocol === "file:" ? "Kurs jest otwarty z pliku na dysku, a wtedy Chrome nie zapamiętuje zgody na mikrofon. Zamknij tę kartę i otwórz kurs ikonką „Uruchom kurs” w folderze kursu." : "Brak zgody na mikrofon. Kliknij ikonę obok adresu strony i zezwól na mikrofon, potem kliknij 🎤 jeszcze raz.") :
+      e.error === "no-speech" ? "Nic nie usłyszałem. Kliknij 🎤 i powiedz wyraźnie, bliżej komputera." :
+      e.error === "audio-capture" ? "Nie ma działającego mikrofonu. Podłącz mikrofon albo wybierz inny w ustawieniach przeglądarki." :
+      e.error === "network" ? "Rozpoznawanie mowy potrzebuje internetu." :
+      "Mikrofon nie zadziałał (" + e.error + "). Spróbuj jeszcze raz."); };
+  r.onend = () => { setTimeout(() => { if (micClosing === closing) micClosing = null; closed(); }, 250);
+    if (live()) finish("Nic nie usłyszałem. Kliknij 🎤 i spróbuj jeszcze raz."); };
+  if (!GOOGLE_EXPECTED) listening();   // inne przeglądarki nie zawsze zgłaszają start mikrofonu
+  else if (micWorked && location.protocol !== "file:") timer = setTimeout(deaf, 12000);   // przy pierwszym razie czekamy na zgodę
+  try { r.start(); } catch (e) { closed(); if (micClosing === closing) micClosing = null;
+    if (attempt === 1) { rec = null; clearTimeout(timer); setTimeout(() => go(2), 400); } else finish("Nie udało się włączyć mikrofonu. Spróbuj jeszcze raz."); }
 }
 // k: która propozycja przeglądarki pasuje (-1: żadna). To NIE jest ocena akcentu.
 function heardHtml(alts, k) {
