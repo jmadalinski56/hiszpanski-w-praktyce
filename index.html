@@ -2848,7 +2848,7 @@ function listen(box, onText) {
     micBox = box;
     const T = { listen: "🔴 Słucham… powiedz teraz po hiszpańsku.", check: "Sprawdzam, co usłyszałem…", wait: "Chwileczkę… kończę poprzednie słuchanie.", start: "Najpierw odezwie się lektor, potem mów Ty.", ask: "Włączam mikrofon. Jeśli iPhone zapyta o zgodę, zezwól." };
     const close = (text) => { micBox = null; box.textContent = text; };
-    return iosListen(SRC, { lang: "es-ES", phrase: "Ahora tú. Te escucho.", voice: esVoice(), alts: 3,
+    return iosListen(SRC, { lang: "es-ES", phrase: "Te escucho.", voice: esVoice(), alts: 3,
       live: () => token === micToken && box.isConnected, status: (k) => { box.textContent = T[k]; },
       result: (alts) => { close(""); onText(alts); },
       fail: (why) => close(why === "deaf" ? IOS_DEAF : /not-allowed/.test(why) ? IOS_BLOCKED : why && !/quiet|no-speech/.test(why) && why !== "network" ? "Mikrofon nie zadziałał (" + why + "). Kliknij 🎤 i spróbuj jeszcze raz." : why === "network" ? "Rozpoznawanie mowy potrzebuje internetu." : "Nic nie usłyszałem. Kliknij 🎤 i powiedz wyraźnie, bliżej telefonu.") });
