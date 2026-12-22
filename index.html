@@ -2103,7 +2103,8 @@ const VERBS = [{"inf": "hablar", "pl": "mówić", "irr": false, "pres": ["hablo"
 /* ---------- ZAPIS (osobne klucze es_, kurs angielski ma własne) ---------- */
 function load(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-let progress = load("es_drill_v1", {});
+// z zapisów (także z wczytanej kopii) bierzemy tylko liczby, żeby obcy tekst nie trafił na stronę
+let progress = objMap(load("es_drill_v1", {}), (p) => { ["best", "last", "tries"].forEach((k) => { if (k in p) p[k] = Number(p[k]) || 0; }); return true; });
 if (!progress || typeof progress !== "object" || Array.isArray(progress)) progress = {};
 // zostawia tylko poprawne wpisy (chroni przed ręcznie zepsutą kopią wyników)
 function objMap(o, ok) { if (!o || typeof o !== "object" || Array.isArray(o)) return {}; Object.keys(o).forEach((k) => { if (!o[k] || typeof o[k] !== "object" || (ok && !ok(o[k]))) delete o[k]; }); return o; }
@@ -2304,7 +2305,7 @@ if (!M || typeof M !== "object" || Array.isArray(M)) M = {};
 if (!GOALS.includes(M.goal)) M.goal = null;
 M.xp = Number.isFinite(M.xp) && M.xp > 0 ? Math.floor(M.xp) : 0;
 M.good = Number.isFinite(M.good) && M.good > 0 ? Math.floor(M.good) : 0;
-M.days = objMap(M.days);
+M.days = objMap(M.days, (d) => { ["s", "n", "c", "xp"].forEach((k) => { d[k] = Number(d[k]) || 0; }); return true; });
 if (!M.badges || typeof M.badges !== "object") M.badges = {};
 let lastAct = 0;
 const saveM = () => save("es_daily_v1", M);
@@ -2396,7 +2397,7 @@ function motivationCard() {
   const head = d.met ? `🎉 Cel na dziś wykonany!` : `🎯 Dziś: ${min} z ${M.goal} min`;
   const hint = d.met ? "Świetnie! Możesz się uczyć dalej albo wrócić jutro." :
     st.n ? `Zostało ${Math.max(1, M.goal - min)} min. Ucz się dziś, a seria 🔥 ${st.n} ${plural(st.n, "dnia", "dni", "dni")} będzie rosła.` : `Zostało ${Math.max(1, M.goal - min)} min do celu.`;
-  // szczegóły zwinięte pod „📊 Śledź postępy” (prośba Józefa: zajmowały za dużo miejsca); stan otwarcia zapamiętany
+  // szczegóły zwinięte pod „📊 Śledź postępy” (zajmowały za dużo miejsca); stan otwarcia zapamiętany
   return `<div class="card daily"><h2>${head}</h2><div class="bar goalbar"><div style="width:${pct}%"></div></div>
     <details id="progDet"${load("es_prog_open", false) ? " open" : ""}><summary>📊 Śledź postępy · 🔥 ${st.n} · ⭐ ${M.xp}</summary><p>${hint}</p>
     <div class="stats"><div>🔥 <b>${st.n}</b> ${plural(st.n, "dzień", "dni", "dni")} z rzędu</div><div>⭐ <b>${M.xp}</b> ${plural(M.xp, "punkt", "punkty", "punktów")} · poziom <b>${lvl}</b></div><div>🏅 <b>${got}</b> z ${BADGES.length} odznak</div></div>
@@ -2412,6 +2413,7 @@ document.addEventListener("toggle", (e) => { if (e.target.id === "progDet") save
 let vprog = objMap(load("es_vocab_v1", {}));
 let vcustom = load("es_vocab_custom_v1", []); if (!Array.isArray(vcustom)) vcustom = [];
 vcustom = vcustom.filter((w) => w && typeof w.pl === "string" && typeof w.es === "string" && w.pl.trim() && w.es.trim() && typeof w.id === "string");
+vcustom.forEach((w) => { if (!Array.isArray(w.alt)) delete w.alt; });
 let vact = load("es_vocab_act", "cards"); if (!["cards", "spell", "dict", "speak"].includes(vact)) vact = "cards";
 let vdir = load("es_vocab_dir", "pl2es"); if (!["pl2es", "es2pl"].includes(vdir)) vdir = "pl2es";
 let vlen = load("es_vocab_len", 10); if (![10, 20, 0].includes(vlen)) vlen = 10;
@@ -2908,7 +2910,7 @@ function heardHtml(alts, k) {
 
 /* ---------- POWTÓRKA NA DZIŚ: błędy wracają po 1, 2, 4, 8, 16 i 32 dniach ---------- */
 const SRS_DAYS = [1, 2, 4, 8, 16, 32];
-let srs = objMap(load("es_srs_v1", {}), (r) => typeof r.due === "string");
+let srs = objMap(load("es_srs_v1", {}), (r) => typeof r.due === "string" && /^\d{4}-\d\d-\d\d$/.test(r.due));
 const todayKey = () => dayKey(new Date());
 function srsMark(key, v) {
   const r = srs[key];
@@ -2923,7 +2925,7 @@ const srsDue = (prefix) => Object.keys(srs).filter((k) => k.startsWith(prefix) &
 const srsLater = (prefix) => Object.keys(srs).filter((k) => k.startsWith(prefix) && String(srs[k].due) > todayKey()).map((k) => srs[k].due).sort()[0];
 function reviewCard(n, later, what) {
   if (n) return `<div class="card review"><h2>🧠 Powtórka na dziś: ${n}</h2><p>${what}, w których był błąd. Wracają po 1, 2, 4, 8, 16 i 32 dniach, aż je zapamiętasz.</p><button type="button" class="primary" id="revGo">Powtórz teraz →</button></div>`;
-  return later ? `<p class="muted">🧠 Na dziś nie ma nic do powtórki. Następna powtórka: ${later}.</p>` : "";
+  return later ? `<p class="muted">🧠 Na dziś nie ma nic do powtórki. Następna powtórka: ${esc(later)}.</p>` : "";
 }
 const STRUCT_OF = {}; LEVELS.forEach((l) => l.structures.forEach((s) => s.items.forEach((i) => { STRUCT_OF[i.id] = s; })));
 function startReview() {
