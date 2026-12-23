@@ -109,6 +109,13 @@ label { display: block; margin: 12px 0 4px; font-weight: 600; }
 .pair { padding: 8px 16px; }
 .micbox:empty { display: none; }
 .micbox { background: var(--soft); border-radius: 12px; padding: 10px 14px; }
+/* układanie zdań z klocków */
+.line { min-height: 84px; border: 3px dashed var(--border); border-radius: 14px; padding: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 10px; } .line button, .tiles button { font-size: 1.25rem; padding: 8px 16px; } .tiles button:disabled { visibility: hidden; }
+/* rozmowy: dymki */
+.say { background: var(--card); border: 2px solid var(--border); border-radius: 18px 18px 18px 4px; padding: 10px 14px; margin: 10px 12% 10px 0; font-size: 1.1rem; } .say.me { background: var(--soft); border-radius: 18px 18px 4px 18px; margin: 10px 0 10px 12%; }
+.say.hl { outline: 4px solid var(--accent); } #goL.playing { position: sticky; top: 8px; z-index: 2; } #check:disabled { opacity: .45; cursor: default; } .say details summary { min-height: 44px; padding: 6px 0; font-weight: 400; } .tr { color: var(--muted); font-size: 1rem; }
+.wide { width: 100%; margin: 8px 0; } .half { flex: 1 1 45%; }
 .micinfo button { margin-top: 10px; }
 .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0 14px; }
 .vgrid button small { font-weight: 400; font-size: 1rem; }
@@ -184,7 +191,7 @@ details summary { cursor: pointer; min-height: 56px; padding: 12px 0; font-weigh
     <details class="backup"><summary>💾 Kopia wyników</summary><p>Wyniki zapisują się tylko w tej przeglądarce. Kopia pozwala je przenieść albo zabezpieczyć.</p>
       <button type="button" id="bSave">💾 Zapisz kopię do pliku</button> <label class="filebtn">📂 Wczytaj kopię z pliku<input type="file" id="bLoad" accept=".json,application/json"></label>
       <p id="backupInfo" role="status"></p></details>
-    <button type="button" id="checkBtn" hidden>🔎 Sprawdź kurs</button><p>Kurs od podstaw do poziomu B2: 43 lekcje gramatyki, 960 słówek, odmiana i wymowa.</p></footer>
+    <button type="button" id="checkBtn" hidden>🔎 Sprawdź kurs</button><p>Kurs od podstaw do poziomu B2: 43 lekcje gramatyki, 960 słówek, 10 rozmów, odmiana i wymowa.</p></footer>
 </div>
 <script>
 "use strict";
@@ -2110,8 +2117,11 @@ if (!progress || typeof progress !== "object" || Array.isArray(progress)) progre
 function objMap(o, ok) { if (!o || typeof o !== "object" || Array.isArray(o)) return {}; Object.keys(o).forEach((k) => { if (!o[k] || typeof o[k] !== "object" || (ok && !ok(o[k]))) delete o[k]; }); return o; }
 progress = objMap(progress);
 let len = load("es_len", 10); if (![0, 10, 20, 40].includes(len)) len = 10;
-let mode = load("es_mode", "type"); if (!["type", "choice", "dict", "speak"].includes(mode)) mode = "type";
+let mode = load("es_mode", "type"); if (!["type", "choice", "tiles", "dict", "speak"].includes(mode)) mode = "type";
 let session = null, checked = false;
+// rozmowy: bieżąca rozmowa (ts), licznik odsłuchu całości (tplay), najlepsze wyniki (tprog)
+let ts = null, tplay = 0;
+let tprog = objMap(load("es_talk_v1", {}), (b) => { b.best = Number(b.best) || 0; return true; });
 
 /* ---------- POMOCNICZE ---------- */
 const main = document.getElementById("main");
@@ -2342,6 +2352,8 @@ const BADGES = [
   ["g1000", "💫", "1000 dobrych odpowiedzi", "", () => M.good >= 1000],
   ["perfect", "💯", "Bez pomyłki", "Ćwiczenie z co najmniej 10 zdań na 100%", () => !!M.perfect],
   ["serEstar", "⚖️", "Mistrz ser i estar", "Lekcja „Ser czy estar?” na 90% lub więcej", () => (progress.a1_ser_estar || {}).best >= 90],
+  ["talk1", "💬", "Pierwsza rozmowa", "Przeprowadzona rozmowa po hiszpańsku", () => Object.keys(tprog).length >= 1],
+  ["talkAll", "🎭", "Rozmówca", "Wszystkie rozmowy na 80% lub więcej", () => TALKS.every((t) => (tprog[t.id] || {}).best >= 80)],
   ["w50", "🗂️", "50 słówek", "50 opanowanych słówek", () => vKnownCount() >= 50],
   ["w200", "📚", "200 słówek", "200 opanowanych słówek", () => vKnownCount() >= 200],
   ["allA1", "🗺️", "Odkrywca A1", "Każda lekcja A1 przećwiczona", () => LEVELS[0].structures.every((s) => progress[s.id])],
@@ -2417,7 +2429,7 @@ vcustom.forEach((w) => { if (!Array.isArray(w.alt)) delete w.alt; });
 let vact = load("es_vocab_act", "cards"); if (!["cards", "spell", "dict", "speak"].includes(vact)) vact = "cards";
 let vdir = load("es_vocab_dir", "pl2es"); if (!["pl2es", "es2pl"].includes(vdir)) vdir = "pl2es";
 let vlen = load("es_vocab_len", 10); if (![10, 20, 0].includes(vlen)) vlen = 10;
-let section = load("es_section", "grammar"); if (!["grammar", "vocab", "verbs", "pron"].includes(section)) section = "grammar";
+let section = load("es_section", "grammar"); if (!["grammar", "vocab", "verbs", "pron", "talk"].includes(section)) section = "grammar";
 let vs = null, vdelAsk = null;
 // ikonki w spisie zestawów (nowy zestaw bez ikonki dostaje 📘)
 const VICON = { v_verbos1: "🏃", v_verbos2: "💬", v_animales: "🐶", v_comida1: "🍎", v_casa: "🏠", v_cuerpo: "🖐️", v_saludos: "👋", v_restaurante: "🍽️", v_hotel: "🏨", v_transporte: "✈️", v_ciudad: "🏙️", v_numeros: "🔢", v_tiempo: "📅", v_familia: "👨‍👩‍👧", v_comida2: "🍇", v_compras: "🛍️", v_colores: "🎨", v_salud: "💊", v_trabajo: "💼", v_escuela: "📚", v_naturaleza: "🌳", v_emociones: "😊", v_hobby: "🎸", v_caracter: "🙂", v_verbos3: "🏠", v_verbos4: "🔧", v_internet: "📱", v_tramites: "🏛️", v_problemas: "🧳", v_conectores: "🔗", v_b1: "💬", v_b2: "🎓" };
@@ -2436,13 +2448,13 @@ function vjudge(w, raw) {
   return K.v === "bad" ? J : { v: "note", noArt: true, model: w.es, fix: K.fix };
 }
 function navBar() {
-  return `<div class="row nav">${[["grammar", "📚 Gramatyka"], ["vocab", "🗂️ Słówka"], ["verbs", "🔤 Odmiana"], ["pron", "🗣️ Wymowa"]].map(([k, t]) => `<button type="button" data-sec="${k}" class="${section === k ? "active" : ""}" aria-pressed="${section === k}">${t}</button>`).join("")}</div>`;
+  return `<div class="row nav">${[["grammar", "📚 Gramatyka"], ["vocab", "🗂️ Słówka"], ["verbs", "🔤 Odmiana"], ["pron", "🗣️ Wymowa"], ["talk", "💬 Rozmowy"]].map(([k, t]) => `<button type="button" data-sec="${k}" class="${section === k ? "active" : ""}" aria-pressed="${section === k}">${t}</button>`).join("")}</div>`;
 }
 function bindNav() { main.querySelectorAll("[data-sec]").forEach((b) => b.onclick = () => { section = b.dataset.sec; save("es_section", section); showHome(); }); }
-function showHome() { section === "vocab" ? vocabHome() : section === "verbs" ? verbHome() : section === "pron" ? pronHome() : home(); }
+function showHome() { section === "vocab" ? vocabHome() : section === "verbs" ? verbHome() : section === "pron" ? pronHome() : section === "talk" ? talkHome() : home(); }
 const VACT = { cards: ["🃏 Fiszki", "Widzisz słowo, przypominasz sobie tłumaczenie i sam oceniasz, czy wiedziałeś."], spell: ["⌨️ Pisownia", "Widzisz polskie słowo i wpisujesz je po hiszpańsku, z rodzajnikiem (el, la)."], dict: ["🎧 Dyktando", "Słyszysz hiszpańskie słowo i zapisujesz je. Polskie znaczenie zobaczysz po sprawdzeniu."], speak: ["🎤 Wymowa", "Widzisz polskie słowo i mówisz je po hiszpańsku do mikrofonu. Gdy mikrofon nie zrozumie, spróbuj jeszcze raz albo pokaż odpowiedź bez utraty punktów."] };
 function vocabHome() {
-  stopVoice(); if (vs || session || ps || cs) { tick(); lastAct = 0; saveM(); } vs = null; session = null; ps = null; cs = null;
+  stopVoice(); if (vs || session || ps || cs || ts) { tick(); lastAct = 0; saveM(); } vs = null; session = null; ps = null; cs = null; ts = null; tplay++;
   const sets = vsets();
   main.innerHTML = navBar() + motivationCard() + reviewCard(srsDue("v:").length, srsLater("v:"), "Słówka") +
     `<h2>Jak się uczysz?</h2>` + opts(Object.entries(VACT).filter(([k]) => k !== "speak" || SRC).map(([k, v]) => [k, v[0]]), vact, "vact") + `<p>${VACT[vact][1]}</p>` +
@@ -2650,7 +2662,7 @@ const PRONLES = [
 let pprog = objMap(load("es_pron_v1", {}), (b) => typeof b.best === "number");
 let ps = null;
 function pronHome() {
-  stopVoice(); if (vs || session || ps || cs) { tick(); lastAct = 0; saveM(); } vs = null; session = null; ps = null; cs = null;
+  stopVoice(); if (vs || session || ps || cs || ts) { tick(); lastAct = 0; saveM(); } vs = null; session = null; ps = null; cs = null; ts = null; tplay++;
   main.innerHTML = navBar() + motivationCard() +
     `<h2>Wymowa</h2><p>W każdej lekcji: posłuchaj słów normalnie i wolno, powtórz je na głos, a potem sprawdź ucho w ćwiczeniu „Co słyszysz?”. ${SRC ? "Mikrofon jest dodatkiem: pokaże, jakie słowa usłyszała przeglądarka. W wymowie zawsze czyta głos z Hiszpanii, bo głosy z Ameryki wymawiają np. casa i caza tak samo." : "Ta przeglądarka nie rozpoznaje mowy, ale słuchanie i powtarzanie na głos działa."}</p>` +
     PRONLES.map((l) => { const b = pprog[l.id]; return `<div class="card"><h3>${esc(l.title)}</h3><div class="pattern">${es(l.sound)}</div><p>${esc(l.note)}</p>
@@ -2942,7 +2954,7 @@ let vtense = load("es_verb_tense", "pres"); if (!TENSES[vtense]) vtense = "pres"
 let vverb = load("es_verb_pick", "all"); if (vverb !== "all" && vverb !== "irr" && !VERBS.some((v) => v.inf === vverb)) vverb = "all";
 let cs = null;
 function verbHome() {
-  stopVoice(); if (session || vs || ps || cs) { tick(); lastAct = 0; saveM(); } session = null; vs = null; ps = null; cs = null;
+  stopVoice(); if (session || vs || ps || cs || ts) { tick(); lastAct = 0; saveM(); } session = null; vs = null; ps = null; cs = null; ts = null; tplay++;
   const list = VERBS.filter((v) => v[vtense]);
   if (vverb !== "all" && vverb !== "irr" && !list.some((v) => v.inf === vverb)) vverb = "all";
   main.innerHTML = navBar() + motivationCard() + reviewCard(srsDue("c:").length, srsLater("c:"), "Formy czasowników") +
@@ -3025,6 +3037,7 @@ function statsHtml() {
     <tr><td>Dni nauki</td><td><b>${days}</b></td></tr><tr><td>Czas nauki</td><td><b>${min} min</b></td></tr>
     <tr><td>Odpowiedzi</td><td><b>${n}</b>${n ? ` (dobrych: ${Math.round(c / n * 100)}%)` : ""}</td></tr>
     <tr><td>Przećwiczone lekcje gramatyki</td><td><b>${Object.keys(progress).length}</b> z ${LEVELS.reduce((a, l) => a + l.structures.length, 0)}</td></tr>
+    <tr><td>Rozmowy</td><td><b>${Object.keys(tprog).length}</b> z ${TALKS.length}</td></tr>
     <tr><td>Opanowane słówka</td><td><b>${vKnownCount()}</b></td></tr>
     <tr><td>Do powtórki (wszystko)</td><td><b>${Object.keys(srs).length}</b></td></tr></table></details>`;
 }
@@ -3065,9 +3078,9 @@ function backupRead(file) {
 /* ---------- STRONA GŁÓWNA ---------- */
 function opts(list, cur, name) { return `<div class="row">` + list.map(([v, t]) => `<button type="button" data-${name}="${v}" class="${v === cur ? "active" : ""}" aria-pressed="${v === cur}">${v === cur ? "✓ " : ""}${t}</button>`).join("") + `</div>`; }
 function home() {
-  stopVoice(); if (session || vs || ps || cs) { tick(); lastAct = 0; saveM(); } session = null; vs = null; ps = null; cs = null;
+  stopVoice(); if (session || vs || ps || cs || ts) { tick(); lastAct = 0; saveM(); } session = null; vs = null; ps = null; cs = null; ts = null; tplay++;
   main.innerHTML = navBar() + motivationCard() + reviewCard(srsDue("g:").length, srsLater("g:"), "Zdania") + `<h2>Ile zdań?</h2>` + opts([[10, "10"], [20, "20"], [40, "40"], [0, "Bez końca"]], len, "len") +
-    `<h2>Jak odpowiadasz?</h2>` + opts([["type", "⌨️ Piszę"], ["choice", "☝️ Wybieram"], ["dict", "🎧 Dyktando"]].concat(SRC ? [["speak", "🎤 Mówię"]] : []), mode, "mode") + (mode === "dict" ? "<p>Słyszysz zdanie po hiszpańsku i zapisujesz je. Polskie tłumaczenie zobaczysz po sprawdzeniu.</p>" : mode === "speak" ? "<p>Widzisz zdanie po polsku i mówisz je po hiszpańsku do mikrofonu. Gdy mikrofon nie zrozumie, możesz spróbować jeszcze raz albo pominąć zdanie bez utraty punktów.</p>" : "") +
+    `<h2>Jak odpowiadasz?</h2>` + opts([["type", "⌨️ Piszę"], ["choice", "☝️ Wybieram"], ["tiles", "🧩 Układam"], ["dict", "🎧 Dyktando"]].concat(SRC ? [["speak", "🎤 Mówię"]] : []), mode, "mode") + (mode === "tiles" ? "<p>Widzisz zdanie po polsku i układasz je po hiszpańsku z rozsypanych słów. Dobry trening szyku zdania.</p>" : mode === "dict" ? "<p>Słyszysz zdanie po hiszpańsku i zapisujesz je. Polskie tłumaczenie zobaczysz po sprawdzeniu.</p>" : mode === "speak" ? "<p>Widzisz zdanie po polsku i mówisz je po hiszpańsku do mikrofonu. Gdy mikrofon nie zrozumie, możesz spróbować jeszcze raz albo pominąć zdanie bez utraty punktów.</p>" : "") +
     `<h2 id="gtocHead" tabindex="-1">Spis lekcji</h2><p>Kliknij lekcję, a kurs przeniesie Cię prosto do niej.</p>` +
     LEVELS.map((l) => `<h3>${l.id}: ${l.name}</h3><div class="toc">` + l.structures.map((s) => { const p = progress[s.id], ok = p && Number.isFinite(p.best);
       return `<button type="button" data-ggoto="${s.id}"><span>${s.title}</span><span class="cnt">${ok ? p.best + "%" : ""}</span></button>`; }).join("") + `</div>`).join("") +
@@ -3117,7 +3130,7 @@ function drill() {
     <details><summary>📘 Pokaż zasadę</summary><p>${st.note}</p><table>${st.table.map(([a, b]) => `<tr><td>${a}</td><td><b>${es(b)}</b></td></tr>`).join("")}</table></details>
     <p>Zdanie <b>${S.i + 1}</b>${S.endless ? "" : " z " + S.q.length} · dobrze: <b id="score">${S.c}</b></p>
     ${S.endless ? "" : `<div class="bar"><div style="width:${S.i / S.q.length * 100}%"></div></div>`}
-    <div class="card"><div>${{ type: "Napisz po hiszpańsku:", choice: "Wybierz dobre zdanie:", dict: "Posłuchaj i zapisz po hiszpańsku:", speak: "Powiedz po hiszpańsku:" }[S.mode]}</div>
+    <div class="card"><div>${{ type: "Napisz po hiszpańsku:", choice: "Wybierz dobre zdanie:", tiles: "Ułóż zdanie po hiszpańsku:", dict: "Posłuchaj i zapisz po hiszpańsku:", speak: "Powiedz po hiszpańsku:" }[S.mode]}</div>
       ${S.mode === "dict" ? `<div class="row"><button type="button" id="d1">🔊 Posłuchaj</button><button type="button" id="d2">🐢 Wolno</button></div><p id="sayInfo" role="status"></p>` : `<div class="prompt" id="prompt">${esc(it.pl)}</div>`}${it.hint ? `<details class="hint"><summary>💡 Podpowiedź: słówka</summary><p>${esHtml(esc(it.hint))}</p></details>` : ""}<div id="area"></div><div id="fb" role="status"></div></div>`;
   $("back").onclick = home;
   if ($("end")) $("end").onclick = finish;
@@ -3142,6 +3155,17 @@ function drill() {
     area.querySelectorAll("[data-c]").forEach((b) => b.onclick = () => { inp.setRangeText(b.dataset.c, inp.selectionStart, inp.selectionEnd, "end"); inp.focus(); });
     $("form").onsubmit = (e) => { e.preventDefault(); if (!key(inp.value)) { $("hint").textContent = "Najpierw wpisz odpowiedź."; inp.focus(); return; } answer(inp.value); };
     inp.focus();
+  } else if (S.mode === "tiles") {
+    const t = tiles(it), order = shuffle(t.map((w, i) => i)), put = [];
+    if (t.length > 1 && order.every((x, i) => x === i)) order.push(order.shift());   // nigdy gotowe zdanie od razu
+    const draw = () => {
+      area.innerHTML = `<div class="line" aria-label="Twoje zdanie">${put.length ? put.map((x, i) => `<button type="button" lang="es" translate="no" class="notranslate" data-off="${i}">${esc(t[x])}</button>`).join("") : `<span class="muted">Klikaj słowa po kolei. Kliknięcie słowa w tej ramce cofa je.</span>`}</div>
+        <div class="tiles">${order.map((x) => `<button type="button" lang="es" translate="no" class="notranslate" data-on="${x}" ${put.includes(x) ? "disabled" : ""}>${esc(t[x])}</button>`).join("")}</div><button type="button" class="primary" id="check" ${put.length === t.length ? "" : "disabled"}>Sprawdź</button>`;
+      area.querySelectorAll("[data-on]").forEach((b) => b.onclick = () => { if (checked) return; put.push(+b.dataset.on); draw(); if (put.length === t.length) showNext("check"); });
+      area.querySelectorAll("[data-off]").forEach((b) => b.onclick = () => { if (checked) return; put.splice(+b.dataset.off, 1); draw(); });
+      $("check").onclick = () => answer(put.map((x) => t[x]).join(" "));
+    };
+    draw();
   } else {
     const o = choices(it, st);
     area.innerHTML = `<div class="choices">${o.map((t, i) => `<button type="button" data-i="${i}">${es(t)}</button>`).join("")}</div>`;
@@ -3161,8 +3185,7 @@ function answer(raw) {
   S.n++; if (ok) S.c++; else if (!S.miss.some((m) => m.id === it.id)) S.miss.push(it);
   srsMark("g:" + it.id, J.v);
   $("score").textContent = S.c;
-  if ($("in")) { $("area").querySelectorAll("button,input").forEach((x) => x.disabled = true); $("check").hidden = true; }
-  if (S.mode === "speak") $("area").querySelectorAll("button").forEach((x) => x.disabled = true);
+  if (S.mode !== "choice") { $("area").querySelectorAll("button,input").forEach((x) => x.disabled = true); if ($("check")) $("check").hidden = true; }
   const same = key(raw) === key(model);
   let h;
   if (J.v === "note") h = `<b class="head">✓ Dobrze, ale uważaj na kreskę</b><div>Piszemy:</div><div class="ans">${es(capFirst(J.model))}</div><p>Brakuje kreski w: <b>${es(J.fix.join(", "))}</b></p>`;
@@ -3200,6 +3223,136 @@ function finish() {
     <button type="button" class="primary" id="again">Jeszcze raz</button><button type="button" class="primary" id="toHome">Strona główna</button></div>`;
   $("again").onclick = () => S.review ? startReview() : start(S.s.id); $("toHome").onclick = home;
   window.scrollTo(0, 0);
+}
+
+/* ---------- UKŁADAM: klocki ze słów zdania ---------- */
+// Pierwszy klocek małą literą, żeby nie zdradzał początku zdania. Wyjątek: słowa pisane wielką literą
+// także w środku zdania (imiona, miasta, kraje) i nigdzie małą (np. „La Rioja” nie robi z „la” nazwy).
+let CAPS = null;
+const tileWord = (w) => w.replace(/[^\p{L}\p{N}'’-]/gu, "");
+function tiles(it) {
+  if (!CAPS) {
+    CAPS = new Set(); const low = new Set();
+    const add = (x) => String(x || "").split(/\s+/).forEach((w, i, a) => { const c = tileWord(w);
+      if (!/^\p{Lu}/u.test(c)) low.add(c); else if (i && !/[.?!:…]$/.test(a[i - 1]) && !/^[¿¡"«]/.test(w)) CAPS.add(c); });
+    LEVELS.forEach((l) => l.structures.forEach((s) => s.items.forEach((i) => [i.es].concat(i.alt || []).forEach((t) => add(shown(t))))));
+    VOCAB.forEach((v) => v.words.forEach((w) => add(w.ex)));
+    CAPS.forEach((c) => { if (low.has(c.toLowerCase())) CAPS.delete(c); });
+  }
+  const t = shown(it.es).split(/\s+/).map(tileWord).filter(Boolean);
+  if (t.length && !CAPS.has(t[0])) t[0] = t[0].toLowerCase();
+  return t;
+}
+
+/* ---------- ROZMOWY: lektor gra drugą osobę, Ty odpowiadasz ----------
+   Treść: dokumenty/rozmowy.txt (lines: me = kwestia ucznia, alt = inne poprawne wersje). */
+const TALKS = [{"id": "r_conocer", "icon": "👋", "title": "Poznajemy się", "note": "Na kursie językowym siada obok Ciebie nowa osoba.", "lines": [{"es": "¡Hola! Me llamo Lucía. ¿Y tú, cómo te llamas?", "pl": "Cześć! Mam na imię Lucía. A ty, jak masz na imię?"}, {"me": 1, "es": "[Yo] me llamo Adam.", "pl": "Mam na imię Adam.", "alt": ["Soy Adam.", "Hola, me llamo Adam.", "Hola, soy Adam.", "Mi nombre es Adam."]}, {"es": "Encantada, Adam. ¿De dónde eres?", "pl": "Miło mi, Adam. Skąd jesteś?"}, {"me": 1, "es": "[Yo] soy de Polonia.", "pl": "Jestem z Polski.", "alt": ["Soy polaco.", "Soy polaca.", "De Polonia.", "Vengo de Polonia."]}, {"es": "¿Y dónde vives ahora?", "pl": "A gdzie teraz mieszkasz?"}, {"me": 1, "es": "[Yo] vivo en Madrid.", "pl": "Mieszkam w Madrycie.", "alt": ["Ahora vivo en Madrid.", "Vivo en Madrid ahora.", "En Madrid."]}, {"es": "¿Por qué estudias español?", "pl": "Dlaczego uczysz się hiszpańskiego?"}, {"me": 1, "es": "Porque me gusta viajar.", "pl": "Bo lubię podróżować.", "alt": ["Me gusta viajar.", "Porque me encanta viajar."]}, {"es": "¡Qué bien! ¿Tomamos un café?", "pl": "Super! Napijemy się kawy?"}, {"me": 1, "es": "Sí, con mucho gusto.", "pl": "Tak, bardzo chętnie.", "alt": ["Sí, con gusto.", "Con mucho gusto.", "Sí, claro.", "Claro que sí.", "Sí, vale."]}]}, {"id": "r_cafe", "icon": "☕", "title": "W kawiarni", "note": "Rano wchodzisz do małej kawiarni w Hiszpanii.", "lines": [{"es": "¡Buenos días! ¿Qué le pongo?", "pl": "Dzień dobry! Co podać?"}, {"me": 1, "es": "Un café con leche, por favor.", "pl": "Poproszę kawę z mlekiem.", "alt": ["Quiero un café con leche.", "Quería un café con leche.", "Me pone un café con leche.", "Póngame un café con leche."]}, {"es": "¿Algo más?", "pl": "Coś jeszcze?"}, {"me": 1, "es": "Sí, un cruasán, por favor.", "pl": "Tak, poproszę rogalik.", "alt": ["Sí, un croissant.", "Un cruasán.", "Un croissant.", "Y un cruasán.", "Sí, y un cruasán."]}, {"es": "¿Para tomar aquí o para llevar?", "pl": "Na miejscu czy na wynos?"}, {"me": 1, "es": "Para tomar aquí.", "pl": "Na miejscu.", "alt": ["Aquí.", "Para aquí.", "Para tomar aquí, gracias."]}, {"es": "Muy bien. Son tres euros con cincuenta.", "pl": "Dobrze. To będzie trzy euro pięćdziesiąt."}, {"me": 1, "es": "¿Puedo pagar con tarjeta?", "pl": "Czy mogę zapłacić kartą?", "alt": ["¿Se puede pagar con tarjeta?", "¿Puedo pagar con la tarjeta?", "¿Con tarjeta?"]}, {"es": "Sí, claro. ¡Que aproveche!", "pl": "Tak, oczywiście. Smacznego!"}, {"me": 1, "es": "¡Muchas gracias!", "pl": "Dziękuję bardzo!", "alt": ["Gracias.", "Muchísimas gracias."]}]}, {"id": "r_restaurante", "icon": "🍽️", "title": "W restauracji", "note": "Masz ochotę na dobry obiad. Podchodzi kelner.", "lines": [{"es": "Buenas tardes. ¿Tienen reserva?", "pl": "Dzień dobry. Mają państwo rezerwację?"}, {"me": 1, "es": "No, no tenemos reserva.", "pl": "Nie, nie mamy rezerwacji.", "alt": ["No.", "No, no tenemos.", "No tenemos reserva."]}, {"es": "No pasa nada. Aquí tienen la carta. ¿Qué van a beber?", "pl": "Nic nie szkodzi. Oto karta. Czego się państwo napiją?"}, {"me": 1, "es": "Para mí, agua, por favor.", "pl": "Dla mnie woda, proszę.", "alt": ["Agua.", "Un agua.", "Para mí, un agua.", "Quiero agua.", "Una botella de agua."]}, {"es": "¿Y de comer?", "pl": "A do jedzenia?"}, {"me": 1, "es": "[Yo] quiero la paella.", "pl": "Poproszę paellę. (Quiero …)", "alt": ["Quiero paella.", "La paella.", "Para mí, la paella.", "Para mí, paella."]}, {"es": "¿Qué tal la comida?", "pl": "Jak smakuje jedzenie?"}, {"me": 1, "es": "Está muy rica.", "pl": "Jest bardzo smaczne.", "alt": ["Muy rica.", "Está riquísima.", "Está muy buena.", "Muy buena.", "Está deliciosa.", "Está muy rico.", "Muy rico."]}, {"es": "¿Quieren algo de postre?", "pl": "Chcą państwo coś na deser?"}, {"me": 1, "es": "No, gracias. La cuenta, por favor.", "pl": "Nie, dziękuję. Poproszę rachunek.", "alt": ["La cuenta, por favor.", "No, gracias, la cuenta.", "No, la cuenta."]}]}, {"id": "r_hotel", "icon": "🏨", "title": "W hotelu", "note": "Późny wieczór. Podchodzisz do recepcji.", "lines": [{"es": "Buenas noches. ¿En qué puedo ayudarle?", "pl": "Dobry wieczór. W czym mogę pomóc?"}, {"me": 1, "es": "¿Tienen una habitación libre?", "pl": "Czy mają państwo wolny pokój?", "alt": ["Buenas noches, ¿tienen una habitación libre?", "¿Hay una habitación libre?", "¿Tienen habitaciones libres?", "¿Tiene una habitación libre?"]}, {"es": "Sí. ¿Individual o doble?", "pl": "Tak. Jednoosobowy czy dwuosobowy?"}, {"me": 1, "es": "Doble, por favor.", "pl": "Dwuosobowy, poproszę.", "alt": ["Una habitación doble.", "Una doble.", "Quiero una habitación doble."]}, {"es": "¿Para cuántas noches?", "pl": "Na ile nocy?"}, {"me": 1, "es": "Para dos noches.", "pl": "Na dwie noce.", "alt": ["Dos noches."]}, {"es": "Son noventa euros por noche.", "pl": "Kosztuje dziewięćdziesiąt euro za noc."}, {"me": 1, "es": "¿El desayuno está incluido?", "pl": "Czy śniadanie jest wliczone?", "alt": ["¿Está incluido el desayuno?", "¿Con desayuno?", "¿Incluye el desayuno?"]}, {"es": "Sí, claro. Aquí tiene su llave.", "pl": "Tak, oczywiście. Oto pana klucz."}, {"me": 1, "es": "Muchas gracias. ¡Buenas noches!", "pl": "Dziękuję bardzo. Dobranoc!", "alt": ["Gracias, buenas noches.", "Buenas noches."]}]}, {"id": "r_medico", "icon": "🩺", "title": "U lekarza", "note": "Źle się czujesz. Lekarka zaprasza Cię do gabinetu.", "lines": [{"es": "Buenos días. ¿Qué le pasa?", "pl": "Dzień dobry. Co panu dolega?"}, {"me": 1, "es": "Me duele la garganta.", "pl": "Boli mnie gardło.", "alt": ["Tengo dolor de garganta.", "Me duele mucho la garganta."]}, {"es": "¿Tiene fiebre también?", "pl": "Ma pan też gorączkę?"}, {"me": 1, "es": "Sí, tengo fiebre.", "pl": "Tak, mam gorączkę.", "alt": ["Sí.", "Sí, también tengo fiebre.", "Sí, tengo fiebre también.", "Sí, tengo un poco de fiebre."]}, {"es": "¿Desde cuándo está enfermo?", "pl": "Od kiedy jest pan chory?"}, {"me": 1, "es": "Desde hace tres días.", "pl": "Od trzech dni.", "alt": ["Hace tres días.", "Estoy enfermo desde hace tres días.", "Estoy enferma desde hace tres días.", "Tres días."]}, {"es": "¿Toma algún medicamento?", "pl": "Czy bierze pan jakieś leki?"}, {"me": 1, "es": "No, no tomo nada.", "pl": "Nie, nic nie biorę.", "alt": ["No.", "No tomo nada.", "No, nada.", "No, no tomo ningún medicamento."]}, {"es": "Le receto un jarabe. Tómelo tres veces al día.", "pl": "Przepiszę panu syrop. Proszę go brać trzy razy dziennie."}, {"me": 1, "es": "Gracias, doctora. ¡Hasta luego!", "pl": "Dziękuję, pani doktor. Do widzenia!", "alt": ["Muchas gracias, doctora.", "Gracias, doctora.", "Gracias. ¡Adiós!", "Muchas gracias. ¡Hasta luego!"]}]}, {"id": "r_tienda", "icon": "👕", "title": "W sklepie z ubraniami", "note": "Szukasz nowej koszuli. Podchodzi sprzedawczyni.", "lines": [{"es": "Hola, ¿puedo ayudarle?", "pl": "Dzień dobry, czy mogę pomóc?"}, {"me": 1, "es": "Sí, busco una camisa.", "pl": "Tak, szukam koszuli.", "alt": ["Busco una camisa.", "Sí, estoy buscando una camisa.", "Estoy buscando una camisa.", "Sí, quiero una camisa."]}, {"es": "¿Qué talla tiene?", "pl": "Jaki ma pan rozmiar?"}, {"me": 1, "es": "La talla cuarenta y dos.", "pl": "Rozmiar czterdzieści dwa.", "alt": ["La cuarenta y dos.", "Talla cuarenta y dos.", "Uso la talla cuarenta y dos.", "Cuarenta y dos.", "Tengo la talla cuarenta y dos.", "La talla 42.", "La 42.", "42."]}, {"es": "Mire, esta camisa azul es muy bonita.", "pl": "Proszę spojrzeć, ta niebieska koszula jest bardzo ładna."}, {"me": 1, "es": "¿Puedo probármela?", "pl": "Czy mogę ją przymierzyć?", "alt": ["¿Me la puedo probar?", "¿Puedo probarla?"]}, {"es": "Claro, el probador está allí. … ¿Qué tal le queda?", "pl": "Oczywiście, przymierzalnia jest tam. … Jak leży?"}, {"me": 1, "es": "Me queda muy bien.", "pl": "Leży bardzo dobrze.", "alt": ["Me queda bien.", "Muy bien.", "Me queda perfecta."]}, {"es": "Cuesta treinta euros.", "pl": "Kosztuje trzydzieści euro."}, {"me": 1, "es": "Vale, me la llevo.", "pl": "Dobrze, biorę ją.", "alt": ["Me la llevo.", "Sí, me la llevo.", "Vale, la compro.", "La compro."]}]}, {"id": "r_camino", "icon": "🗺️", "title": "Pytamy o drogę", "note": "Jesteś w obcym mieście i szukasz muzeum.", "lines": [{"es": "¡Hola! ¿Necesita ayuda?", "pl": "Dzień dobry! Potrzebuje pan pomocy?"}, {"me": 1, "es": "Sí. Perdone, ¿dónde está el museo?", "pl": "Tak. Przepraszam, gdzie jest muzeum?", "alt": ["Perdone, ¿dónde está el museo?", "¿Dónde está el museo?", "Sí, ¿dónde está el museo?", "Perdón, ¿dónde está el museo?", "Sí. Perdón, ¿dónde está el museo?"]}, {"es": "Está cerca. Siga todo recto y gire a la derecha.", "pl": "Jest blisko. Proszę iść prosto i skręcić w prawo."}, {"me": 1, "es": "¿Puedo ir andando?", "pl": "Czy mogę iść pieszo?", "alt": ["¿Se puede ir andando?", "¿Puedo ir a pie?", "¿Se puede ir a pie?"]}, {"es": "Sí, son cinco minutos a pie.", "pl": "Tak, to pięć minut pieszo."}, {"me": 1, "es": "¿Hay un cajero por aquí?", "pl": "Czy jest tu gdzieś bankomat?", "alt": ["¿Hay un cajero cerca?", "¿Dónde hay un cajero?", "¿Hay un cajero automático por aquí?", "¿Hay un cajero automático cerca?"]}, {"es": "Sí, al lado del museo.", "pl": "Tak, obok muzeum."}, {"me": 1, "es": "Muchas gracias por su ayuda.", "pl": "Dziękuję bardzo za pomoc.", "alt": ["Gracias por su ayuda.", "Muchas gracias.", "Gracias por la ayuda.", "Muchas gracias por la ayuda."]}, {"es": "De nada. ¡Que tenga un buen día!", "pl": "Nie ma za co. Miłego dnia!"}, {"me": 1, "es": "Igualmente. ¡Adiós!", "pl": "Nawzajem. Do widzenia!", "alt": ["Igualmente.", "Gracias, igualmente."]}]}, {"id": "r_estacion", "icon": "🚆", "title": "Na dworcu", "note": "Chcesz pojechać pociągiem do Sewilli.", "lines": [{"es": "Buenos días. ¿Adónde quiere ir?", "pl": "Dzień dobry. Dokąd chce pan jechać?"}, {"me": 1, "es": "A Sevilla, por favor.", "pl": "Do Sewilli, poproszę.", "alt": ["Quiero ir a Sevilla.", "Un billete a Sevilla.", "Un billete para Sevilla.", "Quería un billete para Sevilla."]}, {"es": "¿Para hoy?", "pl": "Na dzisiaj?"}, {"me": 1, "es": "Sí, para hoy por la tarde.", "pl": "Tak, na dzisiaj po południu.", "alt": ["Sí, para esta tarde.", "Para esta tarde.", "Sí, esta tarde.", "Para hoy por la tarde."]}, {"es": "¿Ida o ida y vuelta?", "pl": "W jedną stronę czy tam i z powrotem?"}, {"me": 1, "es": "Ida y vuelta, por favor.", "pl": "Tam i z powrotem, poproszę.", "alt": ["De ida y vuelta.", "Un billete de ida y vuelta."]}, {"es": "Hay un tren a las cinco. Son sesenta euros.", "pl": "Jest pociąg o piątej. Kosztuje sześćdziesiąt euro."}, {"me": 1, "es": "¿De qué andén sale?", "pl": "Z którego peronu odjeżdża?", "alt": ["¿De qué vía sale?", "¿Qué andén es?", "¿De qué andén sale el tren?"]}, {"es": "Del andén tres.", "pl": "Z peronu trzeciego."}, {"me": 1, "es": "Perfecto, gracias.", "pl": "Świetnie, dziękuję.", "alt": ["Muy bien, gracias.", "Vale, gracias.", "Perfecto. Muchas gracias.", "Gracias."]}]}, {"id": "r_farmacia", "icon": "💊", "title": "W aptece", "note": "Od rana boli Cię głowa. Wchodzisz do apteki.", "lines": [{"es": "Buenas tardes. ¿Qué desea?", "pl": "Dzień dobry. Czym mogę służyć?"}, {"me": 1, "es": "Necesito algo para el dolor de cabeza.", "pl": "Potrzebuję czegoś na ból głowy.", "alt": ["Quería algo para el dolor de cabeza.", "Quiero algo para el dolor de cabeza.", "Algo para el dolor de cabeza.", "Me duele la cabeza.", "Tengo dolor de cabeza."]}, {"es": "¿Es alérgico a algún medicamento?", "pl": "Czy jest pan uczulony na jakiś lek?"}, {"me": 1, "es": "No, no soy alérgico.", "pl": "Nie, nie jestem uczulony.", "alt": ["No.", "No soy alérgico.", "No, no soy alérgica.", "No soy alérgica.", "No, a ninguno."]}, {"es": "Tome este ibuprofeno. Una pastilla cada ocho horas.", "pl": "Proszę brać ten ibuprofen. Jedna tabletka co osiem godzin."}, {"me": 1, "es": "¿Lo tomo antes o después de comer?", "pl": "Brać przed jedzeniem czy po jedzeniu?", "alt": ["¿Antes o después de comer?", "¿Antes o después de la comida?", "¿Lo tomo antes o después de la comida?"]}, {"es": "Mejor después de comer.", "pl": "Lepiej po jedzeniu."}, {"me": 1, "es": "¿Cuánto es?", "pl": "Ile płacę?", "alt": ["¿Cuánto cuesta?", "¿Cuánto le debo?", "¿Cuánto vale?"]}, {"es": "Son cuatro euros. ¡Que se mejore!", "pl": "Cztery euro. Szybkiego powrotu do zdrowia!"}, {"me": 1, "es": "Gracias. ¡Adiós!", "pl": "Dziękuję. Do widzenia!", "alt": ["Muchas gracias. ¡Adiós!", "Muchas gracias.", "Gracias."]}]}, {"id": "r_finde", "icon": "🌞", "title": "Plany na weekend", "note": "Koleżanka z pracy pyta o Twoje plany.", "lines": [{"es": "¿Qué vas a hacer este fin de semana?", "pl": "Co będziesz robić w ten weekend?"}, {"me": 1, "es": "Voy a visitar a mis nietos.", "pl": "Odwiedzę wnuki. (Voy a …)", "alt": ["Voy a ver a mis nietos.", "Visito a mis nietos."]}, {"es": "¡Qué bonito! ¿Dónde viven?", "pl": "Jak pięknie! Gdzie mieszkają?"}, {"me": 1, "es": "Viven en Valencia.", "pl": "Mieszkają w Walencji.", "alt": ["En Valencia.", "Mis nietos viven en Valencia.", "Ellos viven en Valencia."]}, {"es": "¿Vas en coche o en tren?", "pl": "Jedziesz samochodem czy pociągiem?"}, {"me": 1, "es": "[Yo] voy en tren.", "pl": "Jadę pociągiem.", "alt": ["En tren.", "Voy a ir en tren."]}, {"es": "¿Y qué vais a hacer juntos?", "pl": "A co będziecie razem robić?"}, {"me": 1, "es": "Vamos a ir a la playa.", "pl": "Pójdziemy na plażę.", "alt": ["Vamos a la playa.", "Iremos a la playa.", "Vamos a ir juntos a la playa."]}, {"es": "¡Qué envidia! Pásalo muy bien.", "pl": "Zazdroszczę! Baw się dobrze."}, {"me": 1, "es": "Gracias. ¡Hasta el lunes!", "pl": "Dziękuję. Do poniedziałku!", "alt": ["Muchas gracias. ¡Hasta el lunes!", "Hasta el lunes."]}]}];
+const diffLine = (it, raw) => { const d = diff(noPlease(words(nearest(it, raw))), noPlease(words(raw))), f = d.findIndex((x) => x.u);
+  return esHtml(d.map((o, i) => { const u = i === f ? capFirst(o.u) : o.u; return o.t === "ok" ? esc(u) : o.t === "del" ? "<mark>[brak słowa]</mark>" : `<mark>${esc(u)}</mark>`; }).join(" ")); };
+const whyLine = (J) => J.why === "accent" ? "<br><b>Uwaga na kreskę:</b> jest nie tam, gdzie trzeba, albo jej brak zmienia sens." : J.why === "enye" ? `<br><b>Uwaga:</b> ${es("ñ")} i ${es("n")} to dwie różne litery.` : "";
+function talkHome() {
+  stopVoice(); if (session || vs || ps || cs || ts) { tick(); lastAct = 0; saveM(); } session = null; vs = null; ps = null; cs = null; ts = null; tplay++;
+  main.innerHTML = navBar() + motivationCard() + `<h2>💬 Rozmowy z życia</h2><p>Lektor mówi po hiszpańsku, a Ty odpowiadasz ${SRC ? "do mikrofonu albo " : ""}na klawiaturze. Kurs podpowiada po polsku, co masz powiedzieć.</p><div class="toc">` +
+    TALKS.map((t) => { const b = tprog[t.id]; return `<button type="button" data-t="${t.id}"><span>${t.icon} ${esc(t.title)}</span><span class="cnt">${b ? b.best + "%" : ""}</span></button>`; }).join("") + `</div>`;
+  bindNav();
+  main.querySelectorAll("[data-goal]").forEach((b) => b.onclick = () => { M.goal = +b.dataset.goal; saveM(); talkHome(); });
+  main.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => talkIntro(b.dataset.t));
+}
+function talkIntro(id) {
+  stopVoice(); if (ts) { tick(); lastAct = 0; saveM(); } ts = null; tplay++;
+  const t = TALKS.find((x) => x.id === id); if (!t) return talkHome();
+  main.innerHTML = `<div class="row"><button type="button" id="back">← Lista rozmów</button></div><h2>${t.icon} ${esc(t.title)}</h2><p>${esc(t.note)}</p>
+    <button type="button" class="primary wide" id="go">💬 Zacznij rozmowę</button><button type="button" class="wide" id="goL">🎧 Najpierw posłuchaj całości</button><p id="sayInfo" role="status"></p>
+    <details id="all"><summary>📄 Pokaż całą rozmowę</summary>${t.lines.map((l, i) => `<div class="say ${l.me ? "me" : ""}" id="ln${i}"><b>${es(shown(l.es))}</b> <button type="button" class="mini" data-r="${i}" aria-label="Posłuchaj">🔊</button><br><span class="muted">${esc(l.pl)}</span></div>`).join("")}</details>`;
+  const btn = $("goL"), mark = (k) => t.lines.forEach((_, j) => $("ln" + j).classList.toggle("hl", j === k));
+  // odsłuch całości: kwestia po kwestii, z krótką przerwą; każde inne kliknięcie go przerywa
+  const idle = () => { mark(-1); btn.classList.remove("playing"); btn.textContent = "🎧 Najpierw posłuchaj całości"; btn.onclick = playAll; };
+  const playAll = () => {
+    const me = ++tplay, live = () => tplay === me && btn.isConnected; let i = 0;
+    $("all").open = true; btn.classList.add("playing"); btn.textContent = "⏹ Zatrzymaj słuchanie"; btn.onclick = () => { tplay++; stopVoice(); idle(); };
+    const step = () => {
+      if (!live()) return; if (i >= t.lines.length) return idle();
+      mark(i); $("ln" + i).scrollIntoView({ behavior: "smooth", block: "nearest" }); say(shown(t.lines[i].es), 0.85);
+      const t0 = Date.now(); let begun = false;
+      const poll = () => { if (!live()) return; const busy = speechSynthesis.speaking || speechSynthesis.pending || !!say.wait, ms = Date.now() - t0; if (busy) begun = true;
+        if ((begun && !busy) || ms > 20000 || (!begun && ms > 5000)) { i++; setTimeout(step, 900); } else setTimeout(poll, 250); };
+      setTimeout(poll, 300);
+    };
+    step();
+  };
+  idle();
+  $("back").onclick = talkHome;
+  $("go").onclick = () => { stopVoice(); tplay++; ts = { t, i: 0, n: 0, c: 0, miss: [] }; lastAct = Date.now(); talkDraw(); };
+  main.querySelectorAll("[data-r]").forEach((b) => b.onclick = () => { if (btn.textContent.startsWith("⏹")) { tplay++; idle(); } say(shown(t.lines[b.dataset.r].es), 0.85); });
+  window.scrollTo(0, 0);
+}
+function talkDraw() {
+  const T = ts, t = T.t; stopVoice(); checked = false;
+  let spoken = "";
+  while (T.i < t.lines.length && !t.lines[T.i].me) { spoken = shown(t.lines[T.i].es); T.i++; }
+  const cur = t.lines[T.i], done = t.lines.slice(0, T.i);
+  main.innerHTML = `<div class="row"><button type="button" id="back">← Wróć</button></div><h2>${t.icon} ${esc(t.title)}</h2>
+    ${done.map((l, i) => `<div class="say ${l.me ? "me" : ""}"><b>${es(shown(l.es))}</b> <button type="button" class="mini" data-r="${i}" aria-label="Posłuchaj">🔊</button><details class="tr"><summary>po polsku</summary>${esc(l.pl)}</details></div>`).join("")}<p id="sayInfo" role="status"></p>
+    ${cur ? `<div class="card" id="turn"><div>Teraz Ty. Powiedz po hiszpańsku:</div><div class="prompt">${esc(cur.pl)}</div><div id="area">${SRC ? `<button type="button" class="primary" id="micGo">🎤 Powiedz</button><p class="micbox" id="mbx" role="status"></p><p>Albo napisz:</p>` : ""}
+      <form id="form"><input id="in" lang="es" translate="no" class="notranslate" aria-label="Twoja odpowiedź po hiszpańsku" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div class="keys">${[..."áéíóúüñ¿¡"].map((c) => `<button type="button" lang="es" data-c="${c}">${c}</button>`).join("")}</div>
+      <p id="hint" role="status"></p><div class="row"><button class="primary half" id="check">Sprawdź</button><button type="button" class="half" id="skip">Pokaż odpowiedź</button></div></form></div><div id="fb" role="status"></div></div>` : `<button type="button" class="primary wide" id="fin">Zobacz wynik →</button>`}`;
+  $("back").onclick = () => talkIntro(t.id);
+  main.querySelectorAll("[data-r]").forEach((b) => b.onclick = () => say(shown(t.lines[b.dataset.r].es), 0.85));
+  if (spoken) say(spoken, 0.9);
+  if (!cur) { $("fin").onclick = talkFinish; return showNext("fin"); }
+  const res = (J, raw) => {
+    if (checked) return;
+    if (J.v === "bad" && raw !== null && !T.again) { T.again = true; $("hint").innerHTML = `Jeszcze nie. Ty: ${diffLine(cur, raw)}${whyLine(J)}<br>Spróbuj jeszcze raz.`; return; }
+    checked = true; stopListen();
+    const ok = J.v !== "bad", first = !T.again, model = shown(cur.es); T.again = false; T.n++; if (ok) T.c++; else T.miss.push(cur);
+    $("area").hidden = true; $("fb").className = "fb " + (J.v === "note" ? "note" : ok ? "good" : "bad");
+    $("fb").innerHTML = `<b class="head">${ok ? (J.v === "note" ? "✓ Dobrze, ale uważaj na kreskę" : "✓ Dobrze!") : "✗ Powiedz tak:"}</b><div class="ans">${es(model)}</div>` +
+      (J.v === "note" ? `<p>Brakuje kreski w: <b>${es(J.fix.join(", "))}</b></p>` : ok && key(raw) !== key(model) ? `<p>Twoja wersja też jest dobra: ${es(capFirst(raw))}</p>` : !ok && raw !== null ? `<p>Ty: ${diffLine(cur, raw)}</p>` : "") +
+      (raw === null ? "<p>Pominięte, bez punktów.</p>" : reward(ok ? (first ? J.v : "note") : "bad")) + `<div class="row"><button type="button" id="s1">🔊 Normalnie</button><button type="button" id="s2">🐢 Wolno</button></div><button type="button" class="primary" id="next">Dalej →</button>`;
+    $("s1").onclick = () => say(model, 0.95); $("s2").onclick = () => say(model, 0.65);
+    $("next").onclick = () => { T.i++; tick(); talkDraw(); };
+    say(model, 0.9); showNext();
+  };
+  const inp = $("in");
+  $("area").querySelectorAll("[data-c]").forEach((b) => b.onclick = () => { inp.setRangeText(b.dataset.c, inp.selectionStart, inp.selectionEnd, "end"); inp.focus(); });
+  $("form").onsubmit = (e) => { e.preventDefault(); const v = inp.value; if (!key(v)) { $("hint").textContent = "Najpierw wpisz albo powiedz odpowiedź."; inp.focus(); return; } res(judge(cur, v), v); };
+  $("skip").onclick = () => { T.again = true; res({ v: "bad" }, null); };
+  if (SRC) $("micGo").onclick = () => { const box = $("mbx"); listen(box, (alts) => {
+    const k = alts.findIndex((a) => judge(cur, a).v !== "bad");
+    if (k >= 0) res(judge(cur, alts[k]), alts[k]); else box.innerHTML = heardHtml(alts, -1); }); };
+  $("turn").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function talkFinish() {
+  stopVoice(); const T = ts; if (!T) return talkHome();
+  const pct = T.n ? Math.round(T.c / T.n * 100) : 0;
+  tprog[T.t.id] = { best: Math.max((tprog[T.t.id] || {}).best || 0, pct), last: pct }; save("es_talk_v1", tprog);
+  const extra = rewardFinish(T);
+  main.innerHTML = `<div class="card"><h2>Koniec rozmowy · ${esc(T.t.title)}</h2><div class="big">${pct}%</div><p>Samodzielnych odpowiedzi: <b>${T.c} z ${T.n}</b></p>${extra}` +
+    (T.miss.length ? "<h3>Warto powtórzyć:</h3>" + T.miss.map((l) => `<p>${esc(l.pl)}<br><b>${es(shown(l.es))}</b></p>`).join("") : "<p>Cała rozmowa bez pomocy. Brawo!</p>") +
+    `<button type="button" class="primary" id="again">Jeszcze raz</button><button type="button" class="primary" id="toHome">Lista rozmów</button></div>`;
+  ts = null; $("again").onclick = () => talkIntro(T.t.id); $("toHome").onclick = talkHome; window.scrollTo(0, 0);
+}
+function checkTalks() {
+  const e = [], ids = new Set();
+  TALKS.forEach((t) => { const E = (m) => e.push(t.id + ": " + m);
+    if (ids.has(t.id)) E("powtórzone id"); ids.add(t.id);
+    if (!t.title || !t.note || !t.icon || t.lines.length < 6) E("brak tytułu lub opisu albo za krótka");
+    if (t.lines.filter((l) => l.me).length < 4) E("za mało odpowiedzi ucznia");
+    t.lines.forEach((l, i) => {
+      if (i && !l.me === !t.lines[i - 1].me) E("dwie kwestie tej samej osoby z rzędu: " + l.es);
+      [l.es].concat(l.alt || []).forEach((x) => { if (!String(x).trim() || /[ąćęłńśźż]/i.test(x)) E("puste albo polska litera: " + x); if (!/[.?!…]$/.test(x)) E("brak znaku na końcu: " + x);
+        if (/\?/.test(x) && !/¿/.test(x)) E("brak ¿: " + x); if (/!/.test(x) && !/¡/.test(x)) E("brak ¡: " + x); });
+      const pl = l.pl.replace(/ \([^)]*\)$/, "");
+      if (!/[.?!]$/.test(pl)) E("brak znaku na końcu polskiego: " + l.pl); if (/[ñ¿¡]/.test(pl)) E("hiszpańska litera po polsku: " + l.pl);
+      if (/\?/.test(pl) !== /\?/.test(l.es)) E("pytanie tylko w jednym języku: " + l.es);
+      if (l.me) {
+        variants(l).forEach((x) => { if (judge(l, x).v !== "ok") E("nie przyjmuje: " + x); if (judge(l, words(x).join(" ")).v !== "ok") E("mikrofon nie przyjmuje: " + x); });
+        const v = [l.es].concat(l.alt || []).map((x) => key(shown(x))); if (new Set(v).size !== v.length) E("powtórzony wariant: " + l.es);
+      }
+    });
+  });
+  return e;
 }
 
 /* ---------- SPRAWDŹ KURS: automatyczny test ---------- */
@@ -3300,10 +3453,15 @@ function checkCourse() {
     ["zły zaimek w nawiasie", (i) => { i[0].es = "[Pedro] soy de Polonia."; }], ["wzór powtórzony w wariantach", (i) => { i[2].alt = [i[2].es]; }]];
   bad.forEach(([w, f]) => spoil(w, f));
   add("Test wykrywa celowo popsute dane", bad.length, e);
+  e = []; items.forEach((it) => { if (judge(it, tiles(it).join(" ")).v !== "ok") e.push(it.id + ": klocki nie składają się w zdanie: " + tiles(it).join(" ")); });
+  add("Układam: klocki każdego zdania dają dobrą odpowiedź", items.length, e);
+  e = []; try { e = checkTalks(); } catch (x) { e = ["Test rozmów przerwany: " + x.message]; }
+  if (TALKS.length < 10) e.push("za mało rozmów: " + TALKS.length);
+  add("Rozmowy: " + TALKS.length + ", odpowiedzi ucznia", TALKS.reduce((a, t) => a + t.lines.filter((l) => l.me).length, 0), e);
   return { groups, S: S.length, n: items.length, errs: groups.reduce((a, g) => a + g.err.length, 0) };
 }
 function checkView() {
-  stopVoice(); session = null;
+  stopVoice(); session = null; ts = null; tplay++;
   main.innerHTML = `<div class="fb"><b class="head">⏳ Sprawdzam kurs…</b><p>To potrwa kilka sekund.</p></div>`;
   setTimeout(() => {
   const R = checkCourse();
